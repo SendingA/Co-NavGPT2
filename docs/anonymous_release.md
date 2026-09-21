@@ -8,16 +8,15 @@ The source snapshot must exclude local credentials, editor settings, caches,
 task records and experiment outputs. Do not distribute the working directory
 as a whole. Keep third-party copyright and license notices intact.
 
-Dataset and embodied assets are distributed separately through the resource
-links in the [README](../README.md). Review their file metadata, sharing owner,
-and the project website separately before submitting an anonymous artifact.
+Distribute datasets and embodied assets separately from source code. Review
+their file metadata, sharing owner and any linked website before submitting
+an anonymous artifact.
 Source cleanup does not establish the anonymity of external resources.
 
 ## Portable configuration
 
-Activate the `firenav` environment before running scripts. Shell experiment
-launchers use `python` from the active environment, or the executable selected
-by `FIRENAV_PYTHON`.
+Activate the `semantic` environment before running scripts. Commands use
+`python` from the active environment.
 
 The project-specific YAML settings live under `firenav`. Docker uses the
 `firenav` and `firenav-test` services, the `firenav:latest` image, and the

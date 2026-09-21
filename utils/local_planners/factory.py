@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from utils.fmm_planner import FMMPlanner
-from utils.risk.config import RiskConfig
 
 from .astar import AStarPlanner
 from .pointnav import (
@@ -16,33 +15,18 @@ LOCAL_PLANNERS = ("fmm", "astar", "rl", "pointnav")
 
 
 def resolve_fmm_backend(args) -> str:
-    """Resolve one auditable FMM backend for the active experiment.
-
-    Historical normal runs remain navmesh-shortest-path-first. Fire-risk
-    ablations deliberately use grid FMM for both evaluator-only ``none`` and
-    planner-aware ``oracle``/``sensed`` conditions, so risk information cannot
-    silently change the geometric execution backend.
-    """
+    """Use navmesh-first navigation by default, or an explicit grid backend."""
 
     requested = str(getattr(args, "fmm_backend", "auto")).strip().lower()
     if requested not in {"auto", "navmesh", "grid"}:
         raise ValueError("fmm_backend must be one of auto, navmesh or grid")
     if requested != "auto":
         return requested
-    fire_risk_ablation = bool(
-        int(getattr(args, "fire_world", 0))
-        and int(getattr(args, "risk_enabled", 0))
-    )
-    return "grid" if fire_risk_ablation else "navmesh"
+    return "navmesh"
 
 
 def validate_local_planner_config(args):
-    """Validate planner settings and return automatic risk awareness.
-
-    Local awareness is deliberately not a separate experiment switch.  A
-    sensed/oracle planning map makes every local planner risk-aware; risk-off
-    and evaluator-only ``source=none`` runs remain risk-blind.
-    """
+    """Validate optional local planner settings for ordinary navigation."""
     planner_name = str(getattr(args, "local_planner", "fmm")).lower()
     if planner_name not in LOCAL_PLANNERS:
         raise ValueError(
@@ -50,8 +34,7 @@ def validate_local_planner_config(args):
                 planner_name, ", ".join(LOCAL_PLANNERS)
             )
         )
-    risk_config = RiskConfig.from_namespace(args)
-    aware = risk_config.effective_source in {"oracle", "sensed"}
+    aware = False
     resolve_fmm_backend(args)
     crop_size = int(getattr(args, "rl_local_crop_size", 31))
     if crop_size < 5 or crop_size % 2 == 0:

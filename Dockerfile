@@ -9,7 +9,7 @@ ARG HABITAT_LAB_COMMIT=094d6be2f9d057e4781a68ae792132895fd4d3d0
 ARG VCS_REF=unknown
 
 LABEL org.opencontainers.image.title="FireNav"
-LABEL org.opencontainers.image.description="Patched Habitat 0.3.3 multi-agent ObjectNav and FireWorld runtime"
+LABEL org.opencontainers.image.description="Patched Habitat 0.3.3 semantic multi-agent ObjectNav runtime"
 LABEL org.opencontainers.image.revision="${VCS_REF}"
 
 ENV LANG=C.UTF-8 \

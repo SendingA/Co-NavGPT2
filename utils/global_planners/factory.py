@@ -6,14 +6,14 @@ from .fill import FillGlobalPlanner
 from .gpt import GPTGlobalPlanner
 from .nearest import NearestGlobalPlanner
 from .random import RandomGlobalPlanner
-from .risk_aware import RiskAwareGlobalPlanner
+from .multi_agent import MultiAgentGlobalPlanner
 
 
 GLOBAL_PLANNERS = ("nearest", "co_ut", "fill", "random", "gpt")
 
 
 def create_global_planner(name, **kwargs):
-    """Build one planner behind the shared risk-aware interface."""
+    """Build one planner behind the multi-agent assignment interface."""
 
     planner_name = str(name).strip().lower()
     cost_utility_lambda = kwargs.pop("cost_utility_lambda", 0.5)
@@ -47,4 +47,4 @@ def create_global_planner(name, **kwargs):
                 ", ".join(GLOBAL_PLANNERS),
             )
         )
-    return RiskAwareGlobalPlanner(planner)
+    return MultiAgentGlobalPlanner(planner)

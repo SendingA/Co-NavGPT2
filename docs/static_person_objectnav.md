@@ -87,12 +87,7 @@ does not consume an action. The Habitat 3 humanoid is therefore placed before
 the first navigation observation is processed.
 
 For this benchmark, person detection comes from the rendered RGB image just
-like chair, bed, and the other goal categories. The optional FireWorld thermal
-pipeline does not project a known static goal position into a synthetic person
-mask: that oracle path could see through a wall and previously produced a
-``person 0.95`` box over wall pixels. Dynamic pedestrian experiments retain
-thermal projection, but when depth is available a failed body-silhouette carve
-now yields no person mask instead of falling back to an ellipse.
+like chair, bed, and the other goal categories. Perception uses the rendered RGB image with YOLO-World and MobileSAM.
 
 After a person is detected, it follows exactly the same policy path as chair,
 bed, plant, toilet, tv, and sofa. The detected RGB-D point cloud is projected

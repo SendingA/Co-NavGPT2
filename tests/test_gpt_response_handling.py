@@ -67,7 +67,46 @@ class _FakeCompletions:
 
 
 class GPTResponseHandlingTests(unittest.TestCase):
+    def test_codex_api_routes_key_provider_and_logs_distinct_backend(self):
+        result = {'decision': {'robot_0':'frontier_0','reason':'test'}, 'backend':'codex_api'}
+        with mock.patch.object(chat_utils.args,'vlm_backend','codex_api'), mock.patch('src.vlm.codex_api.request_assignment',return_value=result) as sdk, mock.patch('src.vlm.compatible_api.request_assignment',side_effect=AssertionError('wrong transport')):
+            actual=chat_utils.chat_with_gpt4v([],num_agents=1,num_frontiers=1)
+        self.assertEqual(actual,result['decision'])
+        self.assertEqual(sdk.call_args.kwargs['frontier_ids'],['frontier_0'])
+        self.assertEqual(self._read_statuses()[0]['backend'],'codex_api')
+
+    def test_compatible_backend_routes_without_official_client(self):
+        result = {'decision': {'robot_0': 'frontier_0', 'robot_1': 'frontier_1', 'reason': 'test'}, 'backend': 'compatible'}
+        with mock.patch.object(chat_utils.args, 'vlm_backend', 'compatible'), mock.patch('src.vlm.compatible_api.request_assignment', return_value=result) as endpoint, mock.patch.object(chat_utils, '_get_openai_client', side_effect=AssertionError('wrong backend')):
+            actual = chat_utils.chat_with_gpt4v([], num_agents=2, num_frontiers=2)
+        self.assertEqual(actual, result['decision'])
+        self.assertEqual(endpoint.call_args.kwargs['frontier_ids'], ['frontier_0', 'frontier_1'])
+        self.assertEqual(self._read_statuses()[0]['event'], 'compatible_response')
+
+    def test_codex_backend_does_not_call_openai_client(self):
+        result = {'ok': True, 'decision': {'robot_0': 'frontier_0', 'robot_1': 'frontier_1', 'reason': 'paired'}, 'backend': 'official_codex_python_sdk'}
+        history = [{'role': 'system', 'content': 'Find chair'},
+                   {'role': 'user', 'content': [{'type': 'text', 'text': 'Two robots'},
+                    {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,AA=='}}]}]
+        with mock.patch.object(chat_utils.args, 'vlm_backend', 'codex'), mock.patch('src.vlm.codex_client.decide', return_value=result) as sdk, mock.patch.object(chat_utils, '_get_openai_client', side_effect=AssertionError('unexpected API key backend')):
+            actual = chat_utils.chat_with_gpt4v(history, num_agents=2, num_frontiers=2)
+        self.assertEqual(actual, result['decision'])
+        self.assertEqual(sdk.call_args.kwargs['frontier_ids'], ['frontier_0', 'frontier_1'])
+        self.assertEqual(self._read_statuses()[0]['event'], 'codex_response')
+
+    def test_codex_failure_uses_typed_error_without_api_fallback(self):
+        from src.vlm.codex_client import CodexVLMError
+        history = [{'role': 'system', 'content': 'Find chair'}, {'role': 'user', 'content': []}]
+        with mock.patch.object(chat_utils.args, 'vlm_backend', 'codex'), mock.patch('src.vlm.codex_client.decide', side_effect=CodexVLMError('quota')), mock.patch.object(chat_utils, '_get_openai_client', side_effect=AssertionError('unexpected API key backend')):
+            with self.assertRaises(GPTResponseError) as caught:
+                chat_utils.chat_with_gpt4v(history, num_agents=2, num_frontiers=2)
+        self.assertEqual(caught.exception.reason, 'codex_sdk_error')
+
     def setUp(self) -> None:
+        # Legacy OpenAI response tests choose their backend independently of user settings.
+        backend_patch = mock.patch.object(chat_utils.args, 'vlm_backend', 'openai')
+        backend_patch.start()
+        self.addCleanup(backend_patch.stop)
         self._temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self._temporary_directory.cleanup)
         self._dump_patch = mock.patch.object(

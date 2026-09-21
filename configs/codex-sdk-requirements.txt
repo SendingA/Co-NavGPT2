@@ -1,0 +1,2 @@
+# Separate Python >=3.10 environment; the SDK pins its CLI runtime dependency.
+openai-codex==0.154.0

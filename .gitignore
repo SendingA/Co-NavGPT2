@@ -1,4 +1,5 @@
 __pycache__
+.venv/
 data*
 !dataset.py
 tmp/
@@ -38,6 +39,7 @@ weights/
 *.swo
 
 # Local credentials, editor state and host-specific configuration.
+configs/vlm.secrets.json*
 .env.*
 !.env.example
 .ssh/

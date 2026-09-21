@@ -3,7 +3,7 @@
 
 This trainer validates the learned-planner mechanics without coupling PPO to
 the VLM/global-frontier stack.  Benchmark checkpoints should use a substantial
-training budget and only train-split-derived FireWorld/map distributions.
+training budget and only train-split-derived occupancy-map distributions.
 """
 from __future__ import annotations
 

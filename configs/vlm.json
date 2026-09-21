@@ -1,0 +1,12 @@
+{
+  "backend": "codex_api",
+  "endpoint": "global",
+  "base_url": null,
+  "model": "gpt-5.6-terra",
+  "key_env": "VLM_API_KEY",
+  "api_mode": "responses",
+  "response_format": "json_schema",
+  "timeout": 120,
+  "max_tokens": 4096,
+  "reasoning_effort": "low"
+}

@@ -14,13 +14,7 @@ case "${1:-}" in
     ;;
   test)
     shift
-    exec python -m unittest \
-      tests.test_docker_packaging \
-      tests.test_global_planners \
-      tests.test_risk_planner \
-      tests.test_local_planner_baselines \
-      tests.test_baseline_benchmark_launcher \
-      -v "$@"
+    exec python -m unittest discover -s tests -v "$@"
     ;;
   --*)
     exec python /workspace/main.py "$@"
