@@ -3,9 +3,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from copy import copy
+from itertools import tee
 import json
 import math
 from pathlib import Path
+import random
 from typing import Dict, Optional
 
 
@@ -144,9 +147,109 @@ def advance_episode_iterator(env, episodes_completed: int):
     return last_completed
 
 
+def episode_identity(episode):
+    """Habitat episode_ids are only unique *within* their scene."""
+    return (str(episode.scene_id), str(episode.episode_id))
+
+
+def _checkpoint_prefix(path, state):
+    rows, used = [], set()
+    with Path(path).open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            if len(rows) == state.episodes_completed:
+                break  # append-before-checkpoint may leave an uncommitted tail
+            r = json.loads(line)
+            i = len(rows) + 1
+            scene, ep = r.get("scene_id"), r.get("episode_id")
+            steps = r.get("metrics", {}).get("num_steps")
+            if (r.get("episode_number") != i or not scene or ep is None or
+                    isinstance(steps, bool) or not isinstance(steps, (float, int))
+                    or not math.isfinite(steps) or steps < 0 or int(steps) != steps):
+                raise ValueError(f"invalid checkpointed episode/steps at record {i}")
+            key = (str(scene), str(ep))
+            if key in used:
+                raise ValueError(f"duplicate checkpointed scene/episode at record {i}: {key}")
+            used.add(key)
+            rows.append((key, int(steps)))
+    if len(rows) != state.episodes_completed or not rows:
+        raise ValueError("checkpointed episode metrics are missing or incomplete")
+    scene, ep = rows[-1][0]
+    if ((state.last_scene_id is not None and state.last_scene_id != scene) or
+            (state.last_episode_id is not None and state.last_episode_id != ep)):
+        raise ValueError("checkpoint last scene/episode disagrees with episode metrics")
+    return rows, used
+
+
+def _peek_habitat(it):
+    """Dry-run one Habitat 0.3 scene rotation without consuming queue or RNG."""
+    trial = copy(it)
+    it._iterator, trial._iterator = tee(it._iterator)
+    rng = random.getstate()
+    try:
+        return episode_identity(next(trial))
+    finally:
+        random.setstate(rng)
+
+
+def restore_keyed_episode_iterator(env, path, state):
+    """Replay genuine step counts and verify every archived scene/episode.
+
+    Habitat 0.3 draws the scene-step threshold from the *process-wide*
+    Python RNG, which other benchmark components also use during an episode.
+    Legacy checkpoints do not save RNG state. For an observed key, if the
+    normal draw disagrees, accept only the other *legal* rotate/stay branch
+    of Habitat's own iterator yielding that exact key. Never seek by episode
+    ID, delete inconvenient rows, or assume a different planner's suffix.
+    Unobserved future switches use the normal Habitat policy, not a claimed
+    reconstruction of historical policy/agent RNG.
+    """
+    rows, seen = _checkpoint_prefix(path, state)
+    it = env.episode_iterator
+    varying = getattr(it, "max_scene_repetition_steps", -1) > 0
+    corrected = 0
+    previous = None
+    for i, (key, steps) in enumerate(rows):
+        if i and varying and _peek_habitat(it) != key:
+            count, threshold = it._step_count, it._max_rep_step
+            base, variance = it.max_scene_repetition_steps, it.step_repetition_range
+            lower, upper = int(base * (1-variance)), int(base * (1+variance))
+            if count >= threshold:
+                # Historical evidence says "stay": retain a valid conditional
+                # threshold, not just count+1 (which would bias the first
+                # unrecorded scene switch). Do not draw from agent/global RNG.
+                lo, hi = max(lower, count + 1), upper
+            else:
+                # Historical evidence says "rotate now"; Habitat redraws its
+                # next native threshold immediately when this switch occurs.
+                lo, hi = max(lower, count), min(upper, count)
+            if lo > hi:
+                raise ValueError(f"no legal Habitat step rotation gives archived record {i+1}: {key}")
+            conditional_rng = random.Random(0)
+            conditional_rng.setstate(random.getstate())
+            it._max_rep_step = conditional_rng.randint(lo, hi)
+            if _peek_habitat(it) != key:
+                raise ValueError(f"Habitat scene rotation cannot reproduce archived record {i+1}: {key}")
+            corrected += 1
+        if i:
+            env.current_episode = next(it)
+        previous = env.current_episode
+        if episode_identity(previous) != key:
+            raise ValueError(f"resume scene/episode mismatch at record {i+1}: expected {key}, got {episode_identity(previous)}")
+        for _ in range(steps):
+            it.step_taken()
+    env.current_episode = next(it)
+    if episode_identity(env.current_episode) in seen:
+        raise ValueError("first unfinished episode duplicates a checkpointed key")
+    return previous, seen, corrected
+
+
 __all__ = [
     "MetricResumeState",
     "advance_episode_iterator",
+    "episode_identity",
+    "restore_keyed_episode_iterator",
     "load_metric_resume",
     "write_metric_resume",
 ]

@@ -1,0 +1,11 @@
+{
+  "name": "commercial heptane isomers",
+  "heat_of_combustion_mj_per_kg": 45,
+  "soot_yield_kg_per_kg": 0.0149,
+  "mass_extinction_m2_per_kg": 8700,
+  "density_kg_per_litre": 0.6885,
+  "tabulated_hc_mj_per_kg": 45,
+  "combustion_efficiency": 1,
+  "provenance": "NIST SP 1013-1 section 3.1, tables 3-3 & 5-1; same measurement extinction basis and independent free-burn material inputs.",
+  "source": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication1013-1.pdf"
+}

@@ -1,0 +1,78 @@
+\section{Fire Propagation Details}
+\label{app_fire_simulation}
+
+The native FireWorld model (Sec.~\ref{sec:FireWorld-voxel-propagation})
+computes navigation hazard fields on a cubic grid with spacing
+\(h=0.15\,\mathrm{m}\) and time step \(\Delta t=0.5\,\mathrm{s}\).
+Fields are stored at \(1\,\mathrm{s}\) intervals. The state of voxel \(i\)
+is \((F_i,T_i,L_i,S_i)\), where \(T_i\) denotes temperature in degrees
+Celsius and \(F_i,L_i,S_i\in[0,1]\) denote fuel level, flame intensity,
+and relative smoke density, respectively. Initial fuel levels are assigned
+from object flammability scores within voxelized bounding boxes; \(S_i\)
+is a rendering variable rather than a soot mass concentration.
+
+\noindent\textbf{Heat and smoke transport.}
+Temperature and smoke diffuse independently. For an interior, nonstructural
+voxel, a diffusion substep for either field \(u\in\{T,S\}\) is
+\begin{equation}
+  u_i^{j+1}
+  = u_i^j + \frac{D_u\,\delta t_u}{h^2}
+    \sum_{k\in\mathcal{N}_6(i)} (u_k^j-u_i^j),
+  \label{eq:app-heat-diffusion}
+\end{equation}
+where \(\mathcal{N}_6(i)\) denotes the six face-sharing neighbors,
+\(D_u\) is the field diffusivity, and \(\delta t_u\) is a substep chosen
+for numerical stability. Wall and ceiling cells are held at ambient
+temperature \(T_a\) during heat transport; floor cells receive an
+attenuated temperature increment. Smoke transport does not enforce the
+same barriers. To approximate buoyancy, the model shifts a fraction of
+the excess heat upward from cells with \(T_i>T_a+5\,^{\circ}\mathrm{C}\).
+When this operation is active, it also shifts the smoke field upward by
+a smaller fraction. Horizontal mixing in the uppermost four grid layers
+approximates spreading beneath the ceiling.
+
+\noindent\textbf{Combustion and secondary ignition.}
+Let \(I_i=1\) if voxel \(i\) lies within the permitted spread region,
+its fuel exceeds the threshold \(F_{\min}\), and its post-transport
+temperature exceeds the ignition threshold \(T_{\mathrm{ig}}\);
+otherwise \(I_i=0\). The local fuel decrement is
+\begin{equation}
+  b_i = I_i\,\min\!\left(0.6,\; k_b\,\Delta t\,F_i A_i\right),
+  \label{eq:app-combustion}
+\end{equation}
+where \(k_b\) is the burn-rate coefficient and \(A_i\) is a bounded
+multiplier derived from the mean fuel level in a neighborhood of \(i\).
+The reaction reduces fuel by \(b_i\) and increases temperature, flame
+intensity, and smoke in proportion to \(b_i\), subject to field-specific
+caps. Flames heat adjacent fuel and preheat nearby objects over a finite
+range. Once an object ignites, its front advances through face-connected
+voxels of the same object. Floor spread is modeled separately by a
+source-centered region whose radius increases with source age up to a
+prescribed maximum.
+
+\noindent\textbf{Dissipation and source forcing.}
+Superscripts \(\ast\) and \(\mathrm{d}\) denote values before and after
+dissipation, respectively. Temperature relaxes exponentially, whereas
+flame and smoke follow a first-order discrete decay:
+\begin{equation}
+  \begin{aligned}
+    T_i^{\mathrm d}-T_a &= (T_i^\ast-T_a)e^{-\lambda_T\Delta t},\\
+    X_i^{\mathrm d} &= (1-\lambda_X\Delta t)X_i^\ast,
+                        \qquad X\in\{L,S\}.
+  \end{aligned}
+  \label{eq:app-dissipation}
+\end{equation}
+Here \(\lambda_T=0.005\,\mathrm{s}^{-1}\) and \(\lambda_S\) is the
+configured smoke decay rate. The flame decay rate is \(0.01\,\mathrm{s}^{-1}\)
+for \(F_i>0.05\) and \(0.25\,\mathrm{s}^{-1}\) otherwise. After dissipation, active
+sources maintain local lower bounds on temperature, fuel, and flame
+intensity and inject smoke at the prescribed yield. Sources remain
+active after ignition by default; finite durations are optional.
+Short flame columns added for rendering do not denote ignition of
+overlying material.
+
+\noindent\textbf{Scope of physical validation.}
+The NIST compartment comparisons assess separate, calibrated heat and
+smoke models. In the polymethyl methacrylate (PMMA) panel comparison,
+archived FDS wall temperatures drive the material-front model. Neither
+comparison directly validates the native voxel-scale flame-spread rule.

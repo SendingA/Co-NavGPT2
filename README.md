@@ -8,7 +8,7 @@ static-person ObjectNav, and dynamic risk-aware navigation.
 ## Paper status and project resources
 
 **Submission status:** This work has been submitted anonymously to
-**ACM MobiCom 2027**.
+**ACM MobiSys 2027**.
 
 - **Project website:** [firenav.github.io](https://firenav.github.io/)
 - **Datasets and embodied assets:** [Download from Google Drive](https://drive.google.com/drive/folders/1CXMR67kMRdj6dJoohCUBJ_WgjwU3BPbQ)
@@ -21,6 +21,22 @@ static-person ObjectNav, and dynamic risk-aware navigation.
 
 The commands assume Linux x86-64, a Bash-compatible shell, and that they are
 run from the repository root unless stated otherwise.
+
+**FireWorld physical validation.** The [study index](physical_fidelity/index.html)
+links to the [eight-case results table](physical_fidelity/paper_figures/nist_physics_comparison_v1/source_data/eight_case_summary.csv)
+and the [four-panel paper figure](physical_fidelity/paper_figures/nist_physics_comparison_v1/main_physical_validity_4panel.pdf).
+The public subset contains derived results, figures and provenance for comparison
+against measurements and archived FDS predictions. It does not redistribute raw
+datasets, HM3D scene assets, or experimental footage. The PMMA front uses FDS
+wall temperatures as input; it is not an independently measured flame front.
+
+For the public subset, check its files with
+`(cd physical_fidelity && sha256sum -c SHA256SUMS)`. To reproduce the main
+figure from the published inputs without modifying the archive, run
+`python scripts/paper_nist_main_composite.py --book physical_fidelity/paper_figures/nist_physics_comparison_v1 --out "$(mktemp -d)"`
+in the plotting environment. A full development snapshot instead uses
+`BUNDLE_MANIFEST.json` and can be checked with
+`python scripts/package_fireworld_physical_fidelity.py --verify --out physical_fidelity`.
 
 ## 1. Reproducibility scope
 
@@ -385,7 +401,11 @@ python main.py \
 
 ### 8.2 VLM frontier assignment
 
-Only `nav_mode=gpt` needs an OpenAI key:
+Only `nav_mode=gpt` requires an OpenAI-compatible API key. Copy
+`.env.vlm.example` to `.env.vlm`, set its permissions with `chmod 600 .env.vlm`,
+and supply the key locally. Explicitly exported environment variables take
+precedence. Set `OPENAI_BASE_URL` only if using a compatible provider; requests
+are not automatically forwarded to alternative endpoints. For example:
 
 ```bash
 export OPENAI_API_KEY="<YOUR_KEY>"
@@ -399,9 +419,41 @@ python main.py \
     --dump_location outputs/clean_gpt
 ```
 
-The current API path is hard-coded to `gpt-4o`; `--gpt_type` does not switch
-models. The VLM assigns global frontiers, while deterministic local planners
-produce the robot actions.
+The default model is `gpt-4o` with Chat Completions. To select another
+provider-enabled vision model, set `CONAV_VLM_MODEL` and select the supported
+API with `CONAV_VLM_API` (`chat_completions` or `responses`). The legacy
+`--gpt_type` flag does not select the model. Both paths send images and
+validate the returned frontier assignments before use. Keep results from
+different model and provider configurations in separate studies.
+
+Use `CONAV_VLM_TIMEOUT_SECONDS` (default 60) to bound request time. SDK-level
+retries are disabled; the existing application-level five-attempt loop remains.
+`CONAV_VLM_ENV_FILE` optionally selects another config file. Local config
+supports simple `KEY=VALUE`, quotes, comments and `export`, **not** shell or
+variable expansion. A configuration change requires restarting the process
+because the client is cached. Do not resume a historical GPT experiment with
+a different service/model under the same study ID.
+
+Check configuration without making requests, or explicitly test both VLM paths
+with two small synthetic images kept only in memory:
+
+```bash
+python scripts/check_vlm_connection.py
+python scripts/check_vlm_connection.py --live \
+    --output outputs/vlm_connection_check.json
+```
+
+Live mode performs at most one attempt per normal/risk request and returns a
+nonzero exit status if either request fails. It neither runs Habitat nor accepts
+a Co-UT fallback as a passing VLM test. Only the final credential-free JSON
+summary is saved; no images or intermediate response logs are written.
+
+For Docker, pass `--env-file .env.vlm` before `run` and use the navigation
+service defined in your checkout's Compose file
+(or combine your existing Docker `.env` and `.env.vlm` using multiple
+`--env-file` options). The key is passed at runtime, never during image build.
+Do not share the output of `docker compose config`, which may contain the key.
+Rotate any credential that has been pasted into chat or exposed publicly.
 
 ### 8.3 Multiprocess evaluation
 
@@ -444,6 +496,10 @@ under `outputs/benchmarks/<study_id>/`. Full options and resume semantics are
 documented in [docs/main_usage.md](docs/main_usage.md).
 
 ## 9. Reproducing FireWorld
+
+The original FireWorld remains the default. In checkouts with the optional
+NIST FDS backend, `docs/hm3d_fds_backend.md` describes two simulated HM3D
+crops, matched FireWorld runs and commands to bake another scene.
 
 FireWorld has three deterministic preparation stages:
 

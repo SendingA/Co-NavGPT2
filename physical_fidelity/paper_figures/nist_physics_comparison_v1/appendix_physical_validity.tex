@@ -1,0 +1,50 @@
+% Include after \appendix, in place of the three supplemental figure
+% environments in manuscript_figures.tex. The original labels are preserved.
+% Requires graphicx and the entries hamins2006, liang2003, maranghides2022
+% from references.bib. Let the manuscript class control figure numbering.
+% Paths below assume compilation from the project root. To change them,
+% define \FireWorldFigureDir in the main document before \input.
+\providecommand{\FireWorldFigureDir}{paper_figures/nist_physics_comparison_v1}
+
+\section{Temperature, smoke obscuration, and material ignition}
+\label{app:fireworld-physical-observations}
+
+\paragraph{Temperature rise.}
+Figure~\ref{fig:nist-supp-heat-traces} compares FireWorld and the archived
+Fire Dynamics Simulator (FDS) predictions with measurements at the same
+upper thermocouple in the same eight NIST/NRC compartment-fire tests as
+the main figure~\cite{hamins2006}. None was used to fit the thermal coefficients, although some
+repeat conditions from the same facility. The traces distinguish errors
+in peak timing from errors in peak magnitude. In Test~13, for example,
+the measured temperature rise peaked at \(324\,^{\circ}\mathrm{C}\) at
+350~s. FireWorld and FDS reached their peaks only 10 and 20~s later,
+respectively, but predicted rises of \(303\,^{\circ}\mathrm{C}\) and
+\(425\,^{\circ}\mathrm{C}\). These values describe one probe, not a
+room-wide maximum.
+
+\paragraph{Smoke obscuration.}
+Figure~\ref{fig:nist-supp-smoke-traces} compares the measured and predicted
+loss of light along a near-ceiling beam in each of the same eight tests.
+Both models predict lower time-averaged transmittance than measured in
+every test, but that bias does not imply that smoke always arrives early.
+In Test~01, FireWorld crosses the 90\% threshold at 150~s, well before
+the measured crossing at 330~s; in Test~13, it crosses at 110~s, after
+the measured crossing at 50~s. The timing of obscuration and its magnitude
+therefore give different information about the model.
+For Test~18, both figures retain the full 0--1,800~s window. NIST reported
+smoke escaping at a wall--ceiling joint at 17~min and water application
+at 18~min~30~s after ignition (Table~2-2 of \cite{hamins2006}); FireWorld
+does not model these late events.
+
+\paragraph{Material spread and secondary ignition.}
+Figure~\ref{fig:nist-supp-ignition} distinguishes two experimental
+outcomes: how fast a pyrolysis front advances on a burning surface,
+and whether a separate target ignites. On the polymethyl methacrylate
+(PMMA) slab, the measured front speed increases with height; historical
+FDS~2.0 predicts the same direction of change but higher speeds at all
+three sampled heights~\cite{liang2003}. In the shed experiments, target
+eave rafters ignited in three of six tests~\cite{maranghides2022}.
+Neither series has a matched FireWorld prediction. They document measured
+spread and ignition behavior, not the predictive accuracy of FireWorld.
+
+\input{\FireWorldFigureDir/appendix_figures}

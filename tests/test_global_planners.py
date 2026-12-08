@@ -445,7 +445,7 @@ class GPTGlobalPlannerTests(unittest.TestCase):
 
 class RiskAwareGlobalPlannerTests(unittest.TestCase):
     @staticmethod
-    def _risk(hard_at=None):
+    def _risk(hard_at=None, hard_constraints_enabled=False):
         shape = (12, 12)
         planning_risk = np.zeros(shape, dtype=np.float32)
         hard = np.zeros(shape, dtype=bool)
@@ -460,6 +460,7 @@ class RiskAwareGlobalPlannerTests(unittest.TestCase):
             hard_frontier_threshold=0.85,
             frontier_weight=2.0,
             map_resolution_cm=5.0,
+            hard_constraints_enabled=hard_constraints_enabled,
         )
 
     def test_hard_frontier_is_reported_but_not_rejected(self) -> None:
@@ -471,6 +472,17 @@ class RiskAwareGlobalPlannerTests(unittest.TestCase):
         self.assertEqual(result.goal_points, [[2, 2], [8, 8]])
         self.assertTrue(result.frontier_reports[0].hard_blocked)
         self.assertEqual(result.frontier_computed_step, 37)
+
+    def test_hard_frontier_is_rejected_when_constraints_are_enabled(self) -> None:
+        result = create_global_planner("nearest").plan(
+            _context(risk=self._risk(
+                hard_at=(2, 2),
+                hard_constraints_enabled=True,
+            ))
+        )
+
+        self.assertNotIn(0, result.frontier_assignments.values())
+        self.assertTrue(result.frontier_reports[0].hard_blocked)
 
     def test_frontier_route_goes_around_fire_instead_of_scoring_a_line(self) -> None:
         shape = (15, 15)

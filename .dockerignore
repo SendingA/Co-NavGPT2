@@ -33,6 +33,7 @@ yolov8l-world.pt
 
 # Generated artifacts and caches.
 outputs
+physical_fidelity
 tmp
 todo
 *.mp4

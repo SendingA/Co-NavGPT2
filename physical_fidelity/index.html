@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FireWorld physical fidelity: results and figure data</title>
+<style>
+body { font: 1rem/1.6 system-ui, sans-serif; max-width: 54rem; margin: 3rem auto; padding: 0 1rem; color: #202124; }
+h1,h2 { line-height: 1.2; } h2 { margin-top: 1.6rem; } li { margin: .4rem 0; }
+a { color: #15578d; }
+</style>
+</head>
+<body>
+<main>
+<h1>FireWorld physical fidelity</h1>
+<p><a href="paper_figures/nist_physics_comparison_v1/main_physical_validity_4panel.pdf">Main figure (PDF)</a>
+&nbsp;·&nbsp; <a href="paper_figures/nist_physics_comparison_v1/source_data/eight_case_summary.csv">Eight-case comparison (CSV)</a></p>
+<p>For compartment heat and smoke we compare FireWorld predictions and archived
+Fire Dynamics Simulator (FDS) predictions with measurements in the same NIST/NRC trials.
+The eight cases are different conditions in the same facility: 01, 07, 08 and 13
+with the door closed; 09, 14, 15 and 18 with the door open. The heat model was
+calibrated on 02/03, not these eight; case 18 uses the frozen parameters. These
+are retrospective comparisons, not eight independent buildings or eight blind trials.</p>
+<h2>Thermal transport</h2>
+<p>At each matched thermocouple, the peak rise is the maximum temperature above
+its initial value. We average those peaks within each case; curve MAE is
+computed against the measured time series, not from the difference of means.</p>
+<ul>
+<li><a href="paper_figures/nist_physics_comparison_v1/appendix_heat_traces_8case.pdf">Eight-case heat traces</a>
+and <a href="paper_figures/nist_physics_comparison_v1/source_data/appendix_heat_traces_8case.csv">plotted temperature rises</a>.</li>
+<li><a href="outputs/validation/fireworld_physics_v4/heat_joint/case_scores.csv">Earlier calibration and comparison scores</a> (different case coverage; use the eight-case table for the current figure).</li>
+</ul>
+<h2>Smoke transport and obscuration</h2>
+<p>The near-ceiling beam is expressed as transmittance over a 1 m path.
+Onset is the first of two consecutive readings at or below 90%, sampled 10 s apart.
+This is an optical criterion, not a human safety threshold.</p>
+<ul>
+<li><a href="paper_figures/nist_physics_comparison_v1/appendix_smoke_traces_8case.pdf">Eight-case optical traces</a>
+and <a href="paper_figures/nist_physics_comparison_v1/source_data/appendix_smoke_traces_8case.csv">plotted 1 m transmittance values</a>.</li>
+<li><a href="outputs/validation/fireworld_physics_v4/smoke/beam_metrics.csv">Per-beam error, timing and exposure scores</a>.
+The <a href="outputs/validation/fireworld_multicase_v1/case_comparison.csv">earlier 14-case NRC/FAA smoke comparison</a>
+includes a separate cargo series and must not be pooled with the paper's eight-case mean.</li>
+</ul>
+<h2>Material spread and secondary ignition</h2>
+<p>The PMMA panel comparison measures connected front length along one instrumented
+centerline. FireWorld uses archived FDS wall temperatures as input; the FDS front
+is inferred from sustained surface pyrolysis. There is no measured front on this
+same transect. This is a conditional comparison, not independent validation of
+the navigation voxel model's flame spread.</p>
+<ul>
+<li><a href="paper_figures/nist_physics_comparison_v1/source_data/fig3_spread_front.csv">Plotted front lengths</a>,
+<a href="paper_figures/nist_physics_comparison_v1/source_data/fig3_spread_speeds.csv">plotted front speeds</a>,
+<a href="outputs/validation/fireworld_physics_v4/spread/point_arrivals.csv">point arrival times</a> and
+<a href="outputs/validation/fireworld_physics_v4/spread/segment_speeds.csv">segment speed estimates</a>.</li>
+<li><a href="paper_figures/nist_physics_comparison_v1/appendix_material_ignition.pdf">Material spread and ignition figure</a>.
+The historical slab and shed observations use different geometries from the PMMA
+transect. They do not supply a third matched front for that comparison.</li>
+</ul>
+<h2>Sources and archive scope</h2>
+<p>Original sources: <a href="https://doi.org/10.6028/NIST.SP.1013-1">NIST SP 1013-1 (compartment experiments)</a>;
+<a href="https://github.com/firemodels/out/tree/882194950ce79028ece37ca425642227698654f5/NIST_NRC_Parallel_Panels">archived FDS panel output</a>;
+<a href="https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=916695">NIST GCR 03-849 (historical slab comparison)</a>;
+<a href="https://doi.org/10.6028/NIST.TN.2235">NIST TN 2235 (shed ignition experiments)</a>.</p>
+<p>This public selection contains project-generated figures, derived plotting
+quantities and scores. The complete local validation workspace also includes
+source archives, simulation and rendering artifacts, and additional historical
+studies. Raw experimental data, third-party datasets and footage, FDS binaries,
+and machine-specific run records are not distributed here. The CSVs and PDFs
+retain their relative paths from the local workspace. Verify this selection
+from this directory with <code>sha256sum -c SHA256SUMS</code>
+(<a href="SHA256SUMS">file manifest</a>).</p>
+<p>The <a href="paper_figures/nist_physics_comparison_v1/source_data/nrc18_extension.json">case 18
+extension</a> adds the eighth case to the original seven-case plotting inputs;
+its provenance entries refer to the original workspace, not redistributed data.
+The <a href="paper_figures/nist_physics_comparison_v1/manifest.json">main-plot input manifest</a>
+contains the subset of original checksums used to draw the main figure.</p>
+<h2>Manuscript materials</h2>
+<p><a href="paper_figures/nist_physics_comparison_v1/manuscript_figures.tex">LaTeX figure entry point</a>,
+<a href="paper_figures/nist_physics_comparison_v1/appendix_physical_validity.tex">physical validation appendix</a>,
+<a href="paper_figures/nist_physics_comparison_v1/appendix_fire_propagation.tex">voxel propagation details</a>,
+<a href="paper_figures/nist_physics_comparison_v1/captions.txt">captions</a> and
+<a href="paper_figures/nist_physics_comparison_v1/references.bib">references</a>.
+The LaTeX includes are manuscript fragments. If compiling from the repository
+root, define <code>\FireWorldFigureDir</code> as
+<code>physical_fidelity/paper_figures/nist_physics_comparison_v1</code> before including them.</p>
+</main>
+</body>
+</html>

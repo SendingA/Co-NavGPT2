@@ -27,8 +27,14 @@ from utils.global_planners import (
 )
 from utils.evaluation_resume import (
     advance_episode_iterator,
+    episode_identity,
     load_metric_resume,
+    restore_keyed_episode_iterator,
     write_metric_resume,
+)
+from utils.episode_metrics import (
+    append_episode_metric,
+    prepare_episode_metrics,
 )
 
 from agents.vlm_agents import VLM_Agent
@@ -105,13 +111,26 @@ def main(args, send_queue, receive_queue):
     # ------------------------------------------------------------------
     # Logging
     # ------------------------------------------------------------------
+    save_intermediate_results = bool(int(getattr(
+        args, "save_intermediate_results", 1
+    )))
+    save_resume_checkpoints = bool(int(getattr(
+        args, "save_resume_checkpoints", 1
+    )))
     log_dir = "{}/logs/{}/".format(args.dump_location, args.nav_mode)
     dump_dir = "{}/dump/{}/".format(args.dump_location, args.nav_mode)
-    os.makedirs(log_dir, exist_ok=True)
-    os.makedirs(dump_dir, exist_ok=True)
-    logging.basicConfig(filename=log_dir + "output.log", level=logging.INFO)
-    print("Dumping at {}".format(log_dir))
-    logging.info(args)
+    if save_intermediate_results:
+        os.makedirs(log_dir, exist_ok=True)
+        os.makedirs(dump_dir, exist_ok=True)
+        logging.basicConfig(filename=log_dir + "output.log", level=logging.INFO)
+        print("Dumping at {}".format(log_dir))
+        logging.info(args)
+    else:
+        checkpoint_status = "enabled" if save_resume_checkpoints else "disabled"
+        print(
+            "[output] intermediate results disabled; final stdout only; "
+            f"resume checkpoints {checkpoint_status}"
+        )
 
     agg_metrics: Dict = defaultdict(float)
 
@@ -185,7 +204,18 @@ def main(args, send_queue, receive_queue):
             select_fire_plan,
         )
 
-        if is_auto_plan_id(getattr(args, "fire_world_plan_id", None)):
+        from utils.fire_world.backend import backend_catalog, uses_backend_catalog
+        if uses_backend_catalog(args):
+            ready = set(backend_catalog(args))
+            dataset_ids = _dataset_content_scene_ids(config)
+            if dataset_ids is not None:
+                ready.intersection_update(dataset_ids)
+            if not ready:
+                raise FileNotFoundError("No scene with the requested backend in this episode dataset.")
+            with habitat.config.read_write(config):
+                config.habitat.dataset.content_scenes = sorted(ready)
+            print(f"[{args.fire_sim_backend}] restricting dataset to baked scenes {sorted(ready)}")
+        elif is_auto_plan_id(getattr(args, "fire_world_plan_id", None)):
             _fire_selections = discover_runnable_fire_scenes(
                 intensity=args.fire_world_intensity,
                 fire_type=args.fire_world_fire_type,
@@ -273,6 +303,8 @@ def main(args, send_queue, receive_queue):
     metric_contract = (
         "fireworld-risk-v4" if risk_config.enabled else "habitat-native"
     )
+    if int(getattr(args, "fire_world", 0)) and uses_backend_catalog(args):
+        metric_contract += ":" + args.fire_sim_backend + "-baked"
     resume_state = None
     if completed_before:
         resume_path = getattr(args, "resume_metrics_path", None)
@@ -292,27 +324,39 @@ def main(args, send_queue, receive_queue):
                 "--max_episodes"
             )
         if (
-            risk_config.enabled
+            (risk_config.enabled or metric_contract.endswith("-baked")
+             or str(resume_state.metric_contract).endswith("-baked"))
             and resume_state.metric_contract != metric_contract
         ):
             raise ValueError(
-                "risk metric contract mismatch: this run uses "
+                "metric contract mismatch: this run uses "
                 f"{metric_contract}, but the resume state reports "
                 f"{resume_state.metric_contract!r}. Start a new study/run "
                 "instead of mixing the v4 metrics with a v2/v3 resume."
             )
         agg_metrics.update(resume_state.metric_sums)
         metric_precision = resume_state.precision
+    episode_metrics_path = None
+    resumed_keys = None
+    if bool(int(getattr(args, "save_episode_metrics", 0))):
+        episode_metrics_path = Path(
+            args.dump_location
+        ) / "metrics" / "episode_metrics.jsonl"
+        print(f"[output] compact episode metrics: {episode_metrics_path}")
     print(
         "[evaluation] "
         f"episodes={num_episodes}/{available_episodes} "
         f"(max_episodes={episode_limit}, start_episode={start_episode})"
     )
     if completed_before:
-        last_completed_episode = advance_episode_iterator(
-            env,
-            completed_before,
-        )
+        if episode_metrics_path is not None:
+            last_completed_episode, resumed_keys, rotations = restore_keyed_episode_iterator(
+                env, episode_metrics_path, resume_state
+            )
+            print(f"[evaluation] verified {len(resumed_keys)} archived episode keys and their step counts; "
+                  f"reconciled {rotations} historical scene rotation decisions")
+        else:
+            last_completed_episode = advance_episode_iterator(env, completed_before)
         if (
             resume_state.last_episode_id is not None
             and str(last_completed_episode.episode_id)
@@ -321,12 +365,18 @@ def main(args, send_queue, receive_queue):
             raise ValueError(
                 "resume episode order does not match the current dataset"
             )
+        if (resume_state.last_scene_id is not None and
+                str(last_completed_episode.scene_id) != resume_state.last_scene_id):
+            raise ValueError("resume scene does not match the current dataset")
         print(
             "[evaluation] resuming after "
             f"{completed_before} episodes from "
             f"{args.resume_metrics_path} "
             f"(precision={metric_precision})"
         )
+    # Do not rewrite/truncate a metrics file before its committed prefix is verified.
+    if episode_metrics_path is not None:
+        prepare_episode_metrics(episode_metrics_path, episodes_completed=completed_before)
 
     num_agents = int(config.firenav.num_robots)
     agent = []
@@ -455,6 +505,11 @@ def main(args, send_queue, receive_queue):
 
     while count_episodes < num_episodes:
         observations = env.reset()
+        if resumed_keys is not None:
+            key = episode_identity(env.current_episode)
+            if key in resumed_keys:
+                raise ValueError(f"resumed iterator returned an already evaluated scene/episode: {key}")
+            resumed_keys.add(key)
 
         curated_start_states = apply_episode_agent_starts(
             env.sim, env.current_episode, num_agents
@@ -780,6 +835,9 @@ def main(args, send_queue, receive_queue):
                             ),
                             map_resolution_cm=float(args.map_resolution),
                             route_risk_alpha=float(args.risk_alpha),
+                            hard_constraints_enabled=bool(int(
+                                args.risk_hard_constraints_enabled
+                            )),
                         )
                         for agent_layers, agent_planning_risk in zip(
                             risk_layers_by_agent,
@@ -1020,12 +1078,18 @@ def main(args, send_queue, receive_queue):
         except Exception:
             logging.exception("failed to build ObjectNav episode debug info")
 
+        episode_metric_values = {}
         for m, v in metrics.items():
             if isinstance(v, dict):
                 for sub_m, sub_v in v.items():
-                    agg_metrics[m + "/" + str(sub_m)] += sub_v
+                    key = m + "/" + str(sub_m)
+                    numeric = float(sub_v)
+                    agg_metrics[key] += numeric
+                    episode_metric_values[key] = numeric
             else:
-                agg_metrics[m] += v
+                numeric = float(v)
+                agg_metrics[m] += numeric
+                episode_metric_values[m] = numeric
 
         log += (
             ", ".join(
@@ -1035,22 +1099,62 @@ def main(args, send_queue, receive_queue):
             + " ---({:.0f}/{:.0f})".format(count_episodes, num_episodes)
         )
         current_episode = env.current_episode
-        write_metric_resume(
-            os.path.join(
-                args.dump_location,
-                "metrics",
-                "resume_state.json",
-            ),
-            episodes_completed=count_episodes,
-            episodes_planned=num_episodes,
-            metric_sums=agg_metrics,
-            precision=metric_precision,
-            metric_contract=metric_contract,
-            last_episode_id=getattr(current_episode, "episode_id", None),
-            last_scene_id=getattr(current_episode, "scene_id", None),
-        )
-        print(log)
-        logging.info(log)
+        if episode_metrics_path is not None:
+            diagnostic = {}
+            if risk_runtime is not None:
+                diagnostic = {
+                    "early_stop": bool(
+                        risk_summary["early_stop"]["triggered"]
+                    ),
+                    **{
+                        key: int(risk_summary["team"].get(key, 0))
+                        for key in (
+                            "critical_steps",
+                            "safe_refusal_steps",
+                            "emergency_escape_steps",
+                            "trapped_steps",
+                        )
+                    },
+                }
+            append_episode_metric(
+                episode_metrics_path,
+                {
+                    "episode_number": count_episodes,
+                    "episode_id": getattr(
+                        current_episode, "episode_id", None
+                    ),
+                    "scene_id": getattr(current_episode, "scene_id", None),
+                    "risk_source": (
+                        None if risk_runtime is None else risk_runtime.source
+                    ),
+                    "fire_plan_id": (
+                        None
+                        if risk_runtime is None
+                        else risk_summary.get("fire_plan_id")
+                    ),
+                    "metrics": episode_metric_values,
+                    "diagnostic": diagnostic,
+                },
+            )
+        if save_resume_checkpoints:
+            write_metric_resume(
+                os.path.join(
+                    args.dump_location,
+                    "metrics",
+                    "resume_state.json",
+                ),
+                episodes_completed=count_episodes,
+                episodes_planned=num_episodes,
+                metric_sums=agg_metrics,
+                precision=metric_precision,
+                metric_contract=metric_contract,
+                last_episode_id=getattr(current_episode, "episode_id", None),
+                last_scene_id=getattr(current_episode, "scene_id", None),
+            )
+        if save_intermediate_results or count_episodes == num_episodes:
+            print(log)
+        if save_intermediate_results:
+            logging.info(log)
 
     avg_metrics = {k: v / count_episodes for k, v in agg_metrics.items()}
 

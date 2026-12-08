@@ -14,6 +14,8 @@ from dataclasses import asdict, is_dataclass
 
 import utils.visualization as vu
 from utils.global_planners.errors import GPTResponseError
+from utils.vlm_config import get_vlm_settings, redact_vlm_secrets
+from utils.vlm_transport import request_frontier_completion
 import os
 
 def _get_openai_client():
@@ -29,7 +31,14 @@ def _get_openai_client():
     try:
         _openai_client
     except NameError:
-        _openai_client = OpenAI()
+        settings = get_vlm_settings()
+        _openai_client = OpenAI(
+            api_key=settings.api_key,
+            base_url=settings.base_url,
+            timeout=settings.timeout_seconds,
+            # chat_with_gpt4v already owns the bounded retry loop.
+            max_retries=0,
+        )
     return _openai_client
 
 
@@ -308,7 +317,7 @@ def _emit_gpt_response_status(payload):
         / "gpt"
         / f"gpt_response_status{rank_suffix}.jsonl"
     )
-    record = dict(_jsonable_response_value(payload))
+    record = redact_vlm_secrets(dict(_jsonable_response_value(payload)))
     record.setdefault("logged_at_unix_s", time.time())
     record.setdefault("process_id", os.getpid())
     line = json.dumps(
@@ -353,17 +362,21 @@ def _validate_frontier_assignment(
     return None
 
 
-def _api_error_status(error, *, attempt, num_agents, num_frontiers):
+def _api_error_status(error, *, attempt, num_agents, num_frontiers, settings):
     return {
         "event": "gpt_response",
         "attempt": int(attempt),
         "max_attempts": GPT_MAX_ATTEMPTS,
-        "model_requested": GPT_MODEL,
+        "model_requested": settings.model,
+        "base_url": settings.base_url,
+        "api_mode": settings.api_mode,
+        "reasoning_effort": settings.reasoning_effort,
+        "max_output_tokens": settings.max_output_tokens,
         "num_agents": int(num_agents),
         "num_frontiers": int(num_frontiers),
         "outcome": "api_error",
         "error_type": type(error).__name__,
-        "error_message": str(error),
+        "error_message": redact_vlm_secrets(str(error)),
         "status_code": getattr(error, "status_code", None),
         "request_id": getattr(error, "request_id", None),
         "error_code": getattr(error, "code", None),
@@ -378,7 +391,8 @@ def chat_with_gpt4v(
     num_frontiers=None,
 ):
     """Return a strictly validated assignment or raise ``GPTResponseError``."""
-    del gpt_type  # Keep the historical call signature; this baseline is GPT-4o.
+    del gpt_type  # Historical signature; CONAV_VLM_MODEL selects the model.
+    settings = get_vlm_settings(require_api_key=False)
     agent_count = int(args.num_agents if num_agents is None else num_agents)
     frontier_count = int(
         len(chat_history[1]["content"]) - 1
@@ -393,12 +407,8 @@ def chat_with_gpt4v(
 
     for attempt in range(1, GPT_MAX_ATTEMPTS + 1):
         try:
-            response = client.chat.completions.create(
-                model=GPT_MODEL,
-                response_format=response_format,
-                messages=chat_history,
-                temperature=0.1,
-                max_completion_tokens=GPT_MAX_COMPLETION_TOKENS,
+            response = request_frontier_completion(
+                client, settings, chat_history, response_format,
             )
         except (openai.APIConnectionError, openai.RateLimitError) as error:
             status = _api_error_status(
@@ -406,6 +416,7 @@ def chat_with_gpt4v(
                 attempt=attempt,
                 num_agents=agent_count,
                 num_frontiers=frontier_count,
+                settings=settings,
             )
             status["outcome"] = (
                 "connection_error"
@@ -423,6 +434,7 @@ def chat_with_gpt4v(
                 attempt=attempt,
                 num_agents=agent_count,
                 num_frontiers=frontier_count,
+                settings=settings,
             )
             _emit_gpt_response_status(status)
             last_outcome = status["outcome"]
@@ -436,15 +448,19 @@ def chat_with_gpt4v(
         refusal = getattr(message, "refusal", None)
         finish_reason = choice.finish_reason
         if content is not None:
-            print(f"{GPT_MODEL} response:", flush=True)
-            print(content, flush=True)
+            print(f"{settings.model} response:", flush=True)
+            print(redact_vlm_secrets(content), flush=True)
         status = {
             "event": "gpt_response",
             "attempt": attempt,
             "max_attempts": GPT_MAX_ATTEMPTS,
             "response_id": getattr(response, "id", None),
             "request_id": getattr(response, "_request_id", None),
-            "model_requested": GPT_MODEL,
+            "model_requested": settings.model,
+            "base_url": settings.base_url,
+            "api_mode": settings.api_mode,
+            "reasoning_effort": settings.reasoning_effort,
+            "max_output_tokens": settings.max_output_tokens,
             "model_returned": getattr(response, "model", None),
             "created": getattr(response, "created", None),
             "system_fingerprint": getattr(

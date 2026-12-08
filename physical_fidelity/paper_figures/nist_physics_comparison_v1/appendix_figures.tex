@@ -1,0 +1,47 @@
+% Current appendix figures only. Use once, at full width like the main figure.
+\providecommand{\FireWorldFigureDir}{paper_figures/nist_physics_comparison_v1}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{\FireWorldFigureDir/appendix_heat_traces_8case.pdf}
+  \caption[Temperature rise at a fixed upper probe]{Temperature rise at a fixed
+  upper probe (Tree~1, level~10; height 3.50~m) in eight NIST/NRC
+  tests~\cite{hamins2006}. Time and temperature rise are referenced to the
+  start of fuel spray. The experiment records thermocouple bead temperature;
+  FDS reports a simulated thermocouple reading, whereas FireWorld samples
+  local gas temperature. Shading marks times outside the common comparison
+  window. The upper row shows closed-door tests; the lower row shows
+  open-door tests.}
+  \label{fig:nist-supp-heat-traces}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{\FireWorldFigureDir/appendix_smoke_traces_8case.pdf}
+  \caption[Near-ceiling optical transmittance]{Measured and predicted
+  near-ceiling light transmittance in the same eight NIST/NRC tests~\cite{hamins2006},
+  normalized to a 1~m optical path. The dotted line marks 90\% transmittance;
+  onset is the first of two consecutive 10~s readings at or below this
+  level. This is an optical criterion, not a safety threshold.
+  Measurements above 100\% are shown as recorded. Shading marks times
+  outside the comparison window (900~s for Tests~08 and~13; 1,800~s
+  for the others).}
+  \label{fig:nist-supp-smoke-traces}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{\FireWorldFigureDir/appendix_material_ignition.pdf}
+  \caption[Measured material spread and secondary ignition]{Material spread
+  and secondary ignition in two distinct experimental series.
+  (a) Upward pyrolysis-front speed at three heights on the Orloff PMMA
+  slab, compared with historical FDS~2.0 predictions. Points were digitized
+  from Fig.~29 of Liang et al.~\cite{liang2003}; error bars indicate
+  graph-reading uncertainty, not experimental confidence intervals.
+  (b) Observed target eave-rafter ignition in six NIST shed
+  tests~\cite{maranghides2022}. The approximate 360 and 600~s times are
+  measured from crib ignition; the 180~s value for the repeat is a delay
+  relative to the original trial. A negative outcome refers only to the
+  observation period. Neither panel contains a matched FireWorld prediction.}
+  \label{fig:nist-supp-ignition}
+\end{figure*}

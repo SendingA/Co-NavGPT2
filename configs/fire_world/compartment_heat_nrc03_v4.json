@@ -1,0 +1,14 @@
+{
+  "model": "compartment_heat_v4",
+  "parameters": {
+    "wall_transfer_w_m2k": 5.000000000000003,
+    "wall_capacity_j_m2k": 8000.000000000015,
+    "mixing_fraction": 0.02500000000035262,
+    "interface_fraction": 0.23293816526930333
+  },
+  "radiant_fraction": 0.44,
+  "source_radius_m": 0.7978845608028654,
+  "fit_case": "NIST/NRC 03 only",
+  "scope": "Heptane 2 m2 spray-pan equivalent source radius; radiant fraction from static heptane deck. Rectangular compartment, one prescribed-source no-fan fire; model temperature is not a thermocouple or ignition rule.",
+  "training_criterion": "soft-L1 errors, scale 25 C, same weight over matched 10 s samples and probes; normalized per probe at fuel-command t=0. No FDS series used for fitting."
+}

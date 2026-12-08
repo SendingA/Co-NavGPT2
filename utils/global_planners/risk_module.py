@@ -307,7 +307,11 @@ class SharedRiskAwareness:
                 self.context.obstacle_map,
                 self.context.explored_map,
                 self.risk.planning_risk,
-                np.zeros_like(self.risk.hard_unsafe, dtype=bool),
+                (
+                    self.risk.hard_unsafe
+                    if self.risk.hard_constraints_enabled
+                    else np.zeros_like(self.risk.hard_unsafe, dtype=bool)
+                ),
                 risk_alpha=self.risk.route_risk_alpha,
             )
             is_proxy = route is None
@@ -386,6 +390,17 @@ class SharedRiskAwareness:
             if finite_ids.size == 0:
                 assignments[robot_id] = None
                 continue
+            if self.risk.hard_constraints_enabled:
+                feasible_ids = np.asarray(
+                    [
+                        ordinal
+                        for ordinal in finite_ids
+                        if not ordered_reports[int(ordinal)].hard_blocked
+                    ],
+                    dtype=np.int64,
+                )
+                if feasible_ids.size:
+                    finite_ids = feasible_ids
 
             best_value = float(np.max(preferences[finite_ids]))
             typical_magnitude = float(np.median(np.abs(preferences[finite_ids])))
@@ -418,12 +433,14 @@ class SharedRiskAwareness:
         )
 
     def safe_traversable_map(self) -> np.ndarray:
-        """Return the normal explored domain without risk rejection."""
+        """Return the explored domain, optionally excluding hard hazards."""
 
         traversable = (
             (np.asarray(self.context.explored_map) > 0.0)
             & (np.asarray(self.context.obstacle_map) <= 0.5)
         )
+        if self.risk.hard_constraints_enabled:
+            traversable &= ~np.asarray(self.risk.hard_unsafe, dtype=bool)
         return traversable
 
 

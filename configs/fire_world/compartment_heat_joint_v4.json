@@ -1,0 +1,16 @@
+{
+  "model": "compartment_heat_v4",
+  "parameters": {
+    "wall_transfer_w_m2k": 12.731245326506459,
+    "wall_capacity_j_m2k": 8235.84788171952,
+    "mixing_fraction": 0.699999999999997,
+    "interface_fraction": 0.2744561760336192
+  },
+  "radiant_fraction": 0.44,
+  "source_radius_m": 0.7978845608028654,
+  "fit_cases": [
+    "03",
+    "02"
+  ],
+  "scope": "Retrospective shared NRC heptane single-room laboratory profile, no FDS targets, no per-case parameters. Not a safety predictor."
+}

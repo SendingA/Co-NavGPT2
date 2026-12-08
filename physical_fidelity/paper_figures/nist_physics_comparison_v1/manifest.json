@@ -1,0 +1,8 @@
+{
+  "scope": "Public subset of the original figure-book input checksums, used by the main four-panel plot. The measured files referenced by the NRC18 provenance record are not distributed here.",
+  "files": {
+    "source_data/fig1_heat_case_peaks.csv": "858a49a187fd9e69935aba8c29c9222cfc6aecb3fe50b2425845dd2d8c833c90",
+    "source_data/fig2_smoke_data.csv": "08f083fa2bc77b0e0e87b7eb48610ebb07d14c2a6edc4f50d3149793c789c160",
+    "source_data/fig3_spread_front.csv": "8cfb3f00210008becd2ab53bc85ba866704de91713dabab981cfa6ba628776d1"
+  }
+}

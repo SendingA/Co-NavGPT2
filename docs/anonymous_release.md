@@ -13,6 +13,12 @@ links in the [README](../README.md). Review their file metadata, sharing owner,
 and the project website separately before submitting an anonymous artifact.
 Source cleanup does not establish the anonymity of external resources.
 
+The `physical_fidelity/` directory in the public Git tree is a curated subset,
+not an export of an entire experiment directory. It contains derived statistics,
+paper artwork, comparison code references, and a checksum manifest. Raw source
+archives, third-party video, machine logs, and HM3D assets are not redistributed.
+Do not replace it wholesale with a full local snapshot of the same name.
+
 ## Portable configuration
 
 Activate the `firenav` environment before running scripts. Shell experiment

@@ -1,0 +1,11 @@
+{
+  "model": "plume_turnover_v1",
+  "reference_peak_mw": 0.0042925365,
+  "reference_height_m": 1.35,
+  "min_time_ratio": 0.25,
+  "max_time_ratio": 4.0,
+  "basis": "The reference is the prescribed FAA B707 Test 1 peak and source-to-ceiling distance of the frozen cargo v2 calibration. No new fitted constants. The 1/4 to 4 bound limits extrapolation; it is not measured.",
+  "relation": "Effective interzone exchange time ratio approximated by plume turnover H/u, using u proportional to (Q/H)^(1/3); apply the ratio to the original v2 exchange time. Uses a predeclared source schedule peak, not future observations. Not a CFD model of momentum, entrainment or ventilation.",
+  "approximations": "Uses prescribed total thermal power as a proxy for convective power, ignores virtual origin and differences in convective fraction, and uses a constant design-condition exchange time for each simulation. The mass/smoke source, background loss, passive exchange, plume rise and ceiling speed remain unchanged.",
+  "plume_velocity_reference": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1889v1.pdf"
+}

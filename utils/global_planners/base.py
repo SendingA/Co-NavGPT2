@@ -102,6 +102,7 @@ class RiskPlanningContext:
     map_resolution_cm: float
     route_risk_alpha: float = 4.0
     frontier_value_tolerance: float = 0.10
+    hard_constraints_enabled: bool = False
 
     def __post_init__(self) -> None:
         shape = np.asarray(self.planning_risk).shape
@@ -171,6 +172,9 @@ def conservative_team_risk_context(
         route_risk_alpha=max(float(item.route_risk_alpha) for item in risks),
         frontier_value_tolerance=min(
             float(item.frontier_value_tolerance) for item in risks
+        ),
+        hard_constraints_enabled=any(
+            bool(item.hard_constraints_enabled) for item in risks
         ),
     )
 

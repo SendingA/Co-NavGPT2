@@ -915,6 +915,9 @@ class VLM_Agent():
         continuous_risk_only = bool(
             risk_navigation_enabled
             and requested_planner_name in {'fmm', 'astar'}
+            and not bool(int(getattr(
+                agent_args, 'risk_hard_constraints_enabled', 0
+            )))
         )
         # A fire ablation that resolves to grid FMM must use one identical
         # padded-grid geometry in both evaluator-only ``none`` and planning

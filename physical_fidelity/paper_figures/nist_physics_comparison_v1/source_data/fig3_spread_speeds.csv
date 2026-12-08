@@ -1,0 +1,7 @@
+segment,series,start_z_m,end_z_m,start_time_s,end_time_s,speed_mm_s,material_event
+full,FireWorld,0.01,2.43,36.1129340454936,131.03671810030937,25.494137471410955,wall_conditioned_fireworld
+full,FDS,0.01,2.43,32.0,128.0,25.208333333333336,fds_mma_proxy
+lower_half,FireWorld,0.01,1.2446938775510206,36.1129340454936,83.7812442779541,25.90177565619341,wall_conditioned_fireworld
+lower_half,FDS,0.01,1.2446938775510206,32.0,104.0,17.148526077097507,fds_mma_proxy
+upper_half,FireWorld,1.2446938775510206,2.43,83.7812442779541,131.03671810030937,25.082938050834734,wall_conditioned_fireworld
+upper_half,FDS,1.2446938775510206,2.43,104.0,128.0,49.38775510204083,fds_mma_proxy

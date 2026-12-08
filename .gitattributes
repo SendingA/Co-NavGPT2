@@ -1,0 +1,2 @@
+# The validation manifest hashes file contents, including CSV line endings.
+physical_fidelity/** -text

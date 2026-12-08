@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FireWorld 物理验证：数据、代码与结果</title>
+<style>
+:root{color-scheme:light dark}body{font:1rem/1.65 system-ui,sans-serif;max-width:64rem;margin:2rem auto;padding:0 1.1rem}h1,h2,h3{line-height:1.3}h1{font-size:1.8rem}h2{margin:1.8rem 0 .5rem;border-bottom:1px solid #8886;padding-bottom:.2rem}a{color:#1459a1}a:visited{color:#69448c}li{margin:.35rem 0}code,pre{font: .95em/1.55 monospace}pre{padding:.75rem;background:#8881;overflow-x:auto}.lead{padding:.1rem 1rem;border-left:.28rem solid #497aab}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.5rem;border-bottom:1px solid #8885}th[scope=row]{min-width:5rem}nav a{margin-right:1.2rem}@media(prefers-color-scheme:dark){a{color:#9dccff}a:visited{color:#d8b2f1}}
+</style>
+</head>
+<body>
+<h1>FireWorld 物理验证：数据、代码与结果</h1>
+<p><strong>完整归档模板：</strong>打包脚本将本页复制到完整本地归档的根目录后，下方相对链接才对应全套数据。
+公开发布的精选结果有单独的入口 <code>physical_fidelity/index.html</code>；原始观测、视频及运行记录不随公开子集分发。</p>
+<div class="lead">
+<p><strong>当前论文结果：</strong>
+<a href="paper_figures/nist_physics_comparison_v1/source_data/eight_case_summary.csv">八个 NIST/NRC 算例逐场景结果（CSV）</a> ·
+<a href="paper_figures/nist_physics_comparison_v1/main_physical_validity_4panel.pdf">正文四联图（PDF）</a> ·
+<a href="paper_figures/nist_physics_comparison_v1/main_and_appendix_figure_book.pdf">正文＋三张附录图（PDF）</a>。</p>
+<p>八例是同一实验房间的不同工况，不是八座建筑：关门 01、07、08、13，开门 09、14、15、18。八例共同用于温度和烟的比较；PMMA 板材火焰蔓延是另一项实验。Test 18 使用冻结参数，未重新拟合。</p>
+</div>
+<nav aria-label="目录"><a href="#evidence">如何读结果</a><a href="#sources">来源与代码</a><a href="#history">历史试验</a><a href="#media">视频与 HM3D</a><a href="#reproduce">复现</a></nav>
+<h2 id="evidence">1. 三个维度分别比较什么？</h2>
+<table><thead><tr><th>维度</th><th>指标与证据边界</th><th>对应文件</th></tr></thead><tbody>
+<tr><th scope="row">热传播</th><td>按相同位置对齐热电偶：在每个探头上计算相对初温的峰值温升，再在场内取均值（°C）。这是幅值指标；整条温度曲线的 MAE 单列，不是两个场均峰值相减。</td><td><a href="paper_figures/nist_physics_comparison_v1/appendix_heat_traces_8case.pdf">八例曲线</a> · <a href="paper_figures/nist_physics_comparison_v1/source_data/appendix_heat_traces_8case.csv">作图数据</a> · <a href="outputs/validation/fireworld_physics_v4/heat_joint/per_probe_scores.csv">原批次逐探头评分</a> · <a href="paper_figures/nist_physics_comparison_v1/source_data/nrc18_thermal_prediction.csv">新增 Test 18 预测</a></td></tr>
+<tr><th scope="row">烟输运与遮挡</th><td>使用同一条近顶棚测量光路，比较折算至 1 m 的透射率（%）、曲线 MAE（百分点）和遮挡到达时间。后者取连续两次读数均不超过 90% 时的第一次，读数间隔 10 s；不是人员安全阈值，也不代表整个房间的能见度。</td><td><a href="paper_figures/nist_physics_comparison_v1/appendix_smoke_traces_8case.pdf">八例曲线</a> · <a href="paper_figures/nist_physics_comparison_v1/source_data/appendix_smoke_traces_8case.csv">作图数据</a> · <a href="outputs/validation/fireworld_physics_v4/smoke/beam_metrics.csv">光路评分</a></td></tr>
+<tr><th scope="row">材料蔓延与引燃</th><td>PMMA 的中心线上比较累计连通前缘长度（m）、测点到达时间与分段速度。FireWorld 使用归档 FDS 壁温作为输入，FDS 前缘由持续热解定义；无相同测线的实测前缘，不是独立三方验证。NISSE 实测引燃事件单独呈现，不与 PMMA 前缘混算；也不据此验证导航体素中的可见火焰范围。</td><td><a href="outputs/validation/fireworld_physics_v4/spread/connected_extent_timeseries.csv">前缘轨迹</a> · <a href="outputs/validation/fireworld_physics_v4/spread/segment_speeds.csv">分段速度</a> · <a href="paper_figures/nist_physics_comparison_v1/appendix_material_ignition.pdf">附录图</a> · <a href="outputs/validation/fireworld_three_physics_v1/spread_event/nist_tn2235_observations.csv">实测事件</a></td></tr>
+</tbody></table>
+<p>房间热模型采用 02/03 联合校准版本；推荐烟模型为 v3，而非备选门交换参数版本。部分试验是重复工况，且数据曾被回顾性查看，不宜把全部行都称为盲测。具体统计口径见<a href="outputs/validation/fireworld_nist_scenarios_v1/统计口径与来源.csv">指标和来源说明</a>。</p>
+<h2 id="sources">2. 输入数据、来源与实现</h2>
+<ul>
+<li><strong>实测与归档 FDS：</strong><a href="data/raw/nrc_multicase_v1/references/">NRC 对照数据与来源记录</a>。其中 <code>NIST_NRC_Test_*_file_1.csv</code> 是实验记录，<code>NIST_NRC_*_devc.csv</code> 是同工况归档 FDS 设备预测，不是实测，也不是本项目对所有案例重跑 FDS 的输出。<a href="data/raw/nrc_multicase_v1/">FDS 输入文件</a>描述模拟工况；对应的 <code>.source.json</code> 可追溯来源。</li>
+<li><strong>材料数据：</strong><a href="outputs/validation/fireworld_three_physics_v1/spread/sources/">PMMA 试验记录、计算工况与归档设备输出</a>；<a href="outputs/validation/fireworld_physics_v4/spread/conditional_summary.json">前缘比较方法与数据来源</a>。</li>
+<li><strong>FireWorld：</strong><a href="utils/fire_world/compartment_heat.py">房间热模型</a>，<a href="utils/fire_world/cargo_layer_smoke.py">分层烟模型</a>与<a href="utils/fire_world/plume_exchange.py">烟羽交换</a>，<a href="utils/fire_world/material_front.py">材料前缘模型</a>。<a href="configs/fire_world/">参数文件</a>与<a href="configs/fire_world/nist_transfer_release_v1.json">冻结版本清单</a>用于区分采用与备选参数。</li>
+<li><strong>计算到论文：</strong><a href="outputs/validation/fireworld_physics_v4/">逐探头、逐光路及前缘评分</a> → <a href="scripts/paper_nist_case18.py">新增算例 18</a> → <a href="scripts/paper_nist_eight_case_summary.py">八例汇总脚本</a> → <a href="scripts/paper_nist_main_composite.py">正文绘图脚本</a>。<a href="paper_figures/nist_physics_comparison_v1/source_data/">论文图表源数据</a>、<a href="paper_figures/nist_physics_comparison_v1/main_physical_validity_4panel.tex">正文图注</a>、<a href="paper_figures/nist_physics_comparison_v1/references.bib">引用</a>。</li>
+</ul>
+<p><strong>按任务找脚本：</strong>
+热传播：<a href="scripts/evaluate_heat_joint_v4.py">02/03 联合拟合、冻结预测与逐探头评分</a>；
+烟输运：<a href="scripts/predict_plume_exchange.py">按冻结参数预测</a>、<a href="scripts/score_plume_exchange.py">与留出实测光路评分</a>；
+材料蔓延：<a href="scripts/validate_multiphysics_spread.py">实测与归档 FDS 数据清理</a>、<a href="scripts/compare_material_transect_v4.py">同一测线的前缘比较</a>。
+完整清单见<a href="configs/validation/fireworld_physical_fidelity_v1.json">脚本、测试与输入目录清单</a>。</p>
+<h2 id="history">3. 历史对比、校准与扩展算例</h2>
+<p>下列目录保留原版本及评分文件；七例汇编、十四例跨数据集分析与当前八例论文表不是同一总体，不能相加作为样本量。</p>
+<ul>
+<li><a href="outputs/validation/nist_nrc_test03_transmission/">NRC 03：实测 vs. 归档 FDS</a>；<a href="outputs/validation/nist_nrc_test03_fireworld/">加入 FireWorld 的三方对照</a>；<a href="outputs/validation/nist_nrc_test05_fireworld/">NRC 05：跨算例复验</a>。<a href="data/raw/nist_nrc_test03_transmission/">03 原始输入</a>，<a href="data/raw/nist_nrc_test05_transmission/">05 原始输入</a>。</li>
+<li><a href="outputs/validation/fixed_smoke_v1/">固定烟参数 v1 的校准与留出结果</a>；<a href="data/raw/fixed_smoke_v1_reference/">对照数据</a>与<a href="data/raw/nist_nrc_compartment_smoke_decks/">房间烟试验输入工况</a>。</li>
+<li><strong>独立 FAA B707 货舱系列（非 NIST/NRC 房间实验）：</strong><a href="outputs/validation/faa_fuel_ablation_v1/">燃料消融</a>、<a href="outputs/validation/faa_cargo_layer_v2/">货舱分层烟 v2</a>、<a href="outputs/validation/plume_exchange_v3/">烟层交换修正 v3</a>。对应的<a href="data/raw/faa_b707_holdout/">货舱留出输入</a>、<a href="data/raw/faa_resin_ablation/">树脂燃料记录</a>。</li>
+<li><a href="outputs/validation/fireworld_multicase_v1/all_14_cases.pdf">十四例跨系列对比（PDF）</a>与<a href="outputs/validation/fireworld_multicase_v1/case_comparison.csv">逐例表</a>；<a href="outputs/validation/fireworld_three_physics_v1/">三维度初版评估</a>；<a href="outputs/validation/fireworld_physics_v4/">后续热、烟和材料传播评估及备选模型</a>。</li>
+<li><a href="outputs/validation/fireworld_nist_scenarios_v1/NIST三方逐场景对照.xlsx">中文七例汇编与扩展结果（Excel）</a>及<a href="outputs/validation/fireworld_nist_scenarios_v1/逐场景对照.pdf">说明 PDF</a>。这是加入 NRC 18 前的共同七例汇总；当前论文使用页首八例 CSV。</li>
+</ul>
+<h2 id="media">4. 定性视频与 HM3D 迁移（不计入实验验证样本）</h2>
+<ul>
+<li><a href="outputs/validation/fire_comparison_videos_v1/index.html">视频目录</a>区分<a href="outputs/validation/fire_comparison_videos_v1/nist_measurements/">仪器曲线回放</a>与<a href="outputs/validation/fire_comparison_videos_v1/nist_footage/nist_fcd_kitchen_2018_real_vs_fireworld.mp4">厨房实拍对照</a>。厨房右侧是实测放热率驱动的 FireWorld 截面，并非相机配准的 RGB 预测。<a href="outputs/validation/fire_comparison_videos_v1/nist_lab_pair/">实验室图像与 FDS</a>来自已发表的静帧，不含 FireWorld。</li>
+<li><strong>HM3D 没有现场测量：</strong><a href="outputs/validation/hm3d_fds_backend_v1/">FDS 接入初版</a>、<a href="outputs/validation/hm3d_fds_backend_v2/">网格敏感性及基线对照</a>、<a href="outputs/validation/hm3d_fireworld_nist_v1/comparison/three_way_curves.pdf">HM3D 三后端曲线</a>、<a href="outputs/validation/hm3d_fireworld_nist_v1/comparison/scene_metrics.csv">场景指标</a>。这里比较的是项目运行的 FDS、原生 FireWorld 和校准版 FireWorld；三条曲线都是模拟结果。</li>
+</ul>
+<h2 id="reproduce">5. 怎样复现或检查整理包？</h2>
+<p>下列第一条绘图命令从<strong>整理包根目录</strong>执行，使用已安装项目绘图依赖的 Python 环境（NumPy、Matplotlib、Liberation Serif 字体）。可先打开 CSV/PDF，阅读现成结果无需 Python 或 FDS。将新生成的图输出到包外的临时目录，避免覆盖归档。</p>
+<pre><code>NEW_DIRECTORY=$(mktemp -d)
+PYTHONDONTWRITEBYTECODE=1 python scripts/paper_nist_main_composite.py --out "$NEW_DIRECTORY"</code></pre>
+<p>要检查八例表的合并逻辑，查阅<a href="scripts/paper_nist_eight_case_summary.py">汇总脚本</a>。要检查整理包的文件完整性，在<strong>原 FireNav 仓库根目录</strong>执行：</p>
+<pre><code>python scripts/package_fireworld_physical_fidelity.py --verify</code></pre>
+<p>也可将整个目录复制到别处，在副本根目录执行同一条校验命令，不依赖原仓库。
+<a href="BUNDLE_MANIFEST.json">全量清单</a>记录每个文件的原始相对路径、字节数和 SHA-256。
+整理包包含已有测量、归档计算结果及迁移实验产物，不附带 HM3D 授权场景、Habitat 运行环境或 FDS 安装程序；
+重新运行 HM3D 求解或导航需要另外准备这些依赖。部分历史脚本按固定路径写结果或在线取数，应在工作副本中运行。</p>
+<p><strong>历史重跑限制：</strong>NRC 03 的<a href="outputs/validation/nist_nrc_test03_fireworld/fireworld_setup.json">原始运行记录</a>
+保存了当时的代码哈希；当前 <code>arguments.py</code> 与当时版本不同，依赖该记录的历史复跑（例如 NRC 05）可能因校验失败而停止。
+包内保留原始结果和校验记录，不绕过原检查。论文八例表和图的复现直接使用随包的冻结数据。</p>
+</body>
+</html>

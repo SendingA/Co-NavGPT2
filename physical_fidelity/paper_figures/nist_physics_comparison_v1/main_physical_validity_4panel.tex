@@ -1,0 +1,22 @@
+% Requires graphicx; import hamins2006 and fdsPanelArchive from references.bib.
+% In the main text: \input{paper_figures/nist_physics_comparison_v1/main_physical_validity_4panel}
+% Use figure* in two-column manuscripts so the type is reproduced at body size.
+\providecommand{\FireWorldFigureDir}{paper_figures/nist_physics_comparison_v1}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{\FireWorldFigureDir/main_physical_validity_4panel.pdf}
+  \caption[Heat, material spread, and smoke obscuration]{Heat, material
+  spread, and smoke obscuration in FireWorld and FDS. (a) Mean of the
+  individual probes' peak temperature rises in each compartment fire.
+  (b) Cumulative length reached by the material front along a PMMA panel
+  centerline. FireWorld uses archived FDS wall temperatures as input; the
+  FDS front is defined by sustained surface pyrolysis. No measured front
+  trajectory is available for this comparison~\cite{fdsPanelArchive}.
+  (c) Mean near-ceiling light transmittance normalized to a 1~m path.
+  (d) Time of the first of two consecutive readings, 10~s apart, at or
+  below 90\% transmittance. Panels (a), (c), and (d) use the same eight
+  NIST/NRC tests~\cite{hamins2006}; the dotted divider separates closed-door
+  tests (left) from open-door tests (right). Test~18 is an off-center
+  fire evaluated without refitting; (b) is a separate panel-fire case.}
+  \label{fig:fireworld-physical-validity}
+\end{figure*}

@@ -524,6 +524,55 @@ class RiskRuntimeArtifactTests(unittest.TestCase):
                 [],
             )
 
+            disabled_root = Path(temporary) / "disabled-risk-artifacts"
+            disabled_runtime = RiskRuntime(
+                fire_scene=FakeScene(),
+                reference_agent=reference,
+                args=SimpleNamespace(
+                    risk_enabled=1,
+                    risk_source="oracle",
+                    risk_dump_dir=str(disabled_root),
+                    risk_save_every=1,
+                    risk_save_traces=1,
+                    risk_smoke_source="appearance_depth",
+                    save_intermediate_results=0,
+                ),
+                episode_id=11,
+            )
+            disabled_runtime.evaluator.prime(
+                0.0,
+                [state.position for state in states],
+                floor_y_m=disabled_runtime.floor_y_m,
+            )
+            disabled_runtime.record_exposure(
+                1.0,
+                states,
+                step=1,
+                actions=[1, 3],
+                wall_time_s=0.125,
+            )
+            disabled_layers, disabled_planning_risk = (
+                disabled_runtime.planner_state(1.0)
+            )
+            disabled_runtime.save_step(
+                step=1,
+                timestamp_s=1.0,
+                layers=disabled_layers,
+                planning_risk=disabled_planning_risk,
+            )
+            disabled_summary = disabled_runtime.summary(
+                habitat_success=1.0
+            )
+
+            self.assertIsNone(
+                disabled_runtime.save_summary(disabled_summary)
+            )
+            self.assertNotIn("action_trace_file", disabled_summary)
+            self.assertEqual(
+                disabled_summary["team"]["executed_actions"], 2
+            )
+            self.assertFalse(disabled_root.exists())
+
             # Evaluation-side early stop uses GT for every planner source.
             # One agent crossing the threshold fails the whole team while
             # retaining SoftSPL as a terminal-progress diagnostic.

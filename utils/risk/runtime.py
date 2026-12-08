@@ -159,26 +159,33 @@ class RiskRuntime:
         self.step_log_path = self.episode_dir / "risk_steps.jsonl"
         self.action_log_path = self.episode_dir / "actions.jsonl"
         self.action_list_path = self.episode_dir / "action_list.json"
-        self.save_traces = bool(int(getattr(args, "risk_save_traces", 1)))
-        self.episode_dir.mkdir(parents=True, exist_ok=True)
-        # A fresh benchmark run must not append onto an older episode trace.
-        if self.save_traces:
-            self.step_log_path.write_text("", encoding="utf-8")
-            self.action_log_path.write_text("", encoding="utf-8")
-        else:
-            for stale_trace in (self.step_log_path, self.action_log_path):
-                if stale_trace.exists():
-                    stale_trace.unlink()
-        for stale_path in self.episode_dir.glob("risk_step_*.png"):
-            stale_path.unlink()
-        stale_summary = self.episode_dir / "risk_summary.json"
-        if stale_summary.exists():
-            stale_summary.unlink()
-        if self.action_list_path.exists():
-            self.action_list_path.unlink()
-        run_config_path = self.run_dir / "risk_config.json"
-        run_config_path.write_text(
-            json.dumps({
+        self.save_intermediate_results = bool(int(getattr(
+            args, "save_intermediate_results", 1
+        )))
+        self.save_traces = (
+            self.save_intermediate_results
+            and bool(int(getattr(args, "risk_save_traces", 1)))
+        )
+        if self.save_intermediate_results:
+            self.episode_dir.mkdir(parents=True, exist_ok=True)
+            # A fresh benchmark run must not append onto an older episode trace.
+            if self.save_traces:
+                self.step_log_path.write_text("", encoding="utf-8")
+                self.action_log_path.write_text("", encoding="utf-8")
+            else:
+                for stale_trace in (self.step_log_path, self.action_log_path):
+                    if stale_trace.exists():
+                        stale_trace.unlink()
+            for stale_path in self.episode_dir.glob("risk_step_*.png"):
+                stale_path.unlink()
+            stale_summary = self.episode_dir / "risk_summary.json"
+            if stale_summary.exists():
+                stale_summary.unlink()
+            if self.action_list_path.exists():
+                self.action_list_path.unlink()
+            run_config_path = self.run_dir / "risk_config.json"
+            run_config_path.write_text(
+                json.dumps({
                 "metric_version": self.evaluator.metric_version,
                 "run_id": self.run_id,
                 "rank": self.rank,
@@ -207,9 +214,9 @@ class RiskRuntime:
                 "geometry_depth_source": self.geometry_depth_source,
                 "save_traces": self.save_traces,
                 "risk_config": asdict(self.config),
-            }, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+                }, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
         self._last_layers: Optional[RiskLayers] = None
         self._last_planning_risk: Optional[np.ndarray] = None
         self._last_step_report: Dict[str, Dict[str, float]] = {}
@@ -653,6 +660,8 @@ class RiskRuntime:
         frontier_computed_step: Optional[int] = None,
     ) -> None:
         """Append a machine-readable trace and optionally save a dashboard."""
+        if not self.save_intermediate_results:
+            return
         self.episode_dir.mkdir(parents=True, exist_ok=True)
         save_every = int(getattr(self.args, "risk_save_every", 0))
         if not self.save_traces and save_every <= 0:
@@ -752,12 +761,15 @@ class RiskRuntime:
             for record in self._action_steps
             if record["wall_time_s"] is not None
         ))
-        result["action_trace_file"] = (
-            self.action_list_path.name if self.save_traces else None
-        )
+        if self.save_intermediate_results:
+            result["action_trace_file"] = (
+                self.action_list_path.name if self.save_traces else None
+            )
         return result
 
-    def save_summary(self, summary: Dict[str, object]) -> Path:
+    def save_summary(self, summary: Dict[str, object]) -> Optional[Path]:
+        if not self.save_intermediate_results:
+            return None
         self.episode_dir.mkdir(parents=True, exist_ok=True)
         if self.save_traces:
             num_agents = (

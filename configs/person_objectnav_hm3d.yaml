@@ -8,6 +8,11 @@ defaults:
   - _self_
 
 habitat:
+  # Keep the evaluation prefix independent of planner step counts so paired
+  # risk-source studies visit the same episodes in the same order.
+  environment:
+    iterator_options:
+      max_scene_repeat_steps: -1
   dataset:
     type: ObjectNav-v1
     split: val

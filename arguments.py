@@ -291,8 +291,8 @@ def get_args() -> argparse.Namespace:
                         help="1: when an agent revisits the same frontier, "
                              "mark its area as obstacle and re-detect")
     parser.add_argument("--gpt_type", type=int, default=2,
-                        help="1: gpt-3.5-turbo  2: gpt-4o (default)  "
-                             "3: gpt-4o-mini  (only used when nav_mode=gpt)")
+                        help="legacy compatibility option; select the VLM "
+                             "with CONAV_VLM_MODEL (default: gpt-4o)")
 
     # ------------------------------------------------------------------
     # Fire-scene observation suite (voxel RGB + Thermal + noisy depth +
@@ -380,6 +380,12 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--fire_world_scenes_root", type=str, default="scenes")
     parser.add_argument("--fire_world_out_root", type=str,
                         default="outputs/fire_world")
+    from utils.fire_world.backend import BACKEND_TAGS, DEFAULT_CATALOG_ROOTS, uses_backend_catalog
+    parser.add_argument("--fire_sim_backend", choices=list(BACKEND_TAGS), default="fireworld",
+                        help="Physics used to bake the active --fire_world 1 timeline.")
+    parser.add_argument("--fire_backend_root", help="Backend-tagged scene/plan timeline catalog; "
+                        f"defaults: {DEFAULT_CATALOG_ROOTS}. Unset for historical FireWorld plans.")
+    parser.add_argument("--fire_backend_scene", help="Optional single HM3D scene in the backend catalog.")
     parser.add_argument("--fire_clock_mode", type=str, default="wallclock",
                         choices=["wallclock", "step"])
     parser.add_argument("--fire_speedup", type=float, default=1.0)
@@ -521,6 +527,16 @@ def get_args() -> argparse.Namespace:
     parser.add_argument("--risk_alpha", type=float, default=1.0,
                         help="hazard strength in FMM speed=1/(1+alpha*risk)")
     parser.add_argument(
+        "--risk_hard_constraints_enabled",
+        type=int,
+        choices=(0, 1),
+        default=0,
+        help=(
+            "1 filters hard-blocked global candidates and supplies the "
+            "hard hazard mask to FMM/A*; 0 preserves soft-risk-only behavior"
+        ),
+    )
+    parser.add_argument(
         "--risk_frontier_weight",
         type=float,
         default=0.5,
@@ -550,10 +566,42 @@ def get_args() -> argparse.Namespace:
     parser.add_argument(
         "--risk_save_traces",
         type=int,
+        choices=(0, 1),
         default=1,
         help=(
             "1 persists per-step risk/action JSONL and action_list.json; "
             "0 keeps only final risk summaries"
+        ),
+    )
+    parser.add_argument(
+        "--save_intermediate_results",
+        type=int,
+        choices=(0, 1),
+        default=1,
+        help=(
+            "write per-step/per-episode diagnostic artifacts; 0 suppresses "
+            "them and intermediate metric rows while keeping lightweight "
+            "resume checkpoints"
+        ),
+    )
+    parser.add_argument(
+        "--save_resume_checkpoints",
+        type=int,
+        choices=(0, 1),
+        default=1,
+        help=(
+            "atomically save aggregate metric state after each completed "
+            "episode so interrupted evaluations can resume"
+        ),
+    )
+    parser.add_argument(
+        "--save_episode_metrics",
+        type=int,
+        choices=(0, 1),
+        default=0,
+        help=(
+            "append one compact exact JSON record per completed episode; "
+            "intended for paired diagnostics without images/action traces"
         ),
     )
     parser.add_argument("--risk_max_floor_deviation_m", type=float,
@@ -567,6 +615,10 @@ def get_args() -> argparse.Namespace:
                         help="artifact rank id for parallel launchers")
 
     args = parser.parse_args()
+    if (args.fire_sim_backend != "fireworld" or args.fire_backend_root) and not args.fire_world:
+        parser.error("--fire_sim_backend/--fire_backend_root require --fire_world 1 for playback")
+    if args.fire_backend_scene and not uses_backend_catalog(args):
+        parser.error("--fire_backend_scene requires a backend catalog")
     args.cuda = torch.cuda.is_available()
 
     # ``args.turn_angle`` was populated from the YACS config in the H2

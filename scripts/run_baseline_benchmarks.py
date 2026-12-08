@@ -36,6 +36,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from utils.evaluation_resume import load_metric_resume
+from utils.vlm_config import load_vlm_environment
 
 
 GLOBAL_PLANNERS = ("nearest", "co_ut", "fill", "random", "gpt")
@@ -418,10 +419,11 @@ def preflight(
 
     warnings = []
     if any(run.global_planner == "gpt" for run in run_specs):
+        load_vlm_environment()
         if not os.environ.get("OPENAI_API_KEY"):
             message = (
                 "OPENAI_API_KEY is not set, but the matrix includes gpt; "
-                "exclude gpt or export the key before a real run"
+                "exclude gpt, export the key or configure .env.vlm before a real run"
             )
             if dry_run:
                 warnings.append(message)
@@ -514,6 +516,8 @@ _PROTECTED_MAIN_FLAGS = {
     "--risk_run_id",
     "--risk_save_every",
     "--risk_save_traces",
+    "--save_intermediate_results",
+    "--save_resume_checkpoints",
     "--pointnav_checkpoint",
     "--rl_local_checkpoint",
 }
@@ -526,6 +530,8 @@ _NON_SEMANTIC_ARTIFACT_FLAGS = {
     "--fire_show_window",
     "--risk_save_every",
     "--risk_save_traces",
+    "--save_intermediate_results",
+    "--save_resume_checkpoints",
 }
 
 
@@ -621,6 +627,10 @@ def build_command(
         "0",
         "--dump_location",
         str(run_dir / "navigation"),
+        "--save_intermediate_results",
+        "0",
+        "--save_resume_checkpoints",
+        "1",
     ]
     if run.condition == "normal":
         command.extend(["--fire_world", "0", "--risk_enabled", "0"])
@@ -1018,6 +1028,16 @@ def create_parser() -> argparse.ArgumentParser:
         help="normal or registered FireWorld risk condition",
     )
     parser.add_argument(
+        "--conditions",
+        nargs="+",
+        choices=CONDITIONS,
+        default=None,
+        help=(
+            "register multiple conditions in one study; when provided this "
+            "takes precedence over --condition"
+        ),
+    )
+    parser.add_argument(
         "--datasets",
         nargs="+",
         choices=DATASET_IDS,
@@ -1112,6 +1132,14 @@ def create_parser() -> argparse.ArgumentParser:
         help="preflight and print commands without creating output files",
     )
     parser.add_argument(
+        "--prepare-only",
+        action="store_true",
+        help=(
+            "create the master manifest and initial completeness report "
+            "without executing runs"
+        ),
+    )
+    parser.add_argument(
         "--force",
         action="store_true",
         help="re-run completed matching runs and overwrite their live log",
@@ -1149,7 +1177,12 @@ def _study_manifest(
     payload = {
         "schema_version": 1,
         "study_id": args.study_id,
-        "condition": args.condition,
+        "condition": (
+            args.conditions[0]
+            if len(args.conditions) == 1
+            else None
+        ),
+        "conditions": list(args.conditions),
         "matrix": args.matrix,
         "episodes_per_run": args.episodes,
         "datasets": list(args.datasets),
@@ -1300,10 +1333,20 @@ def run_launcher(args: argparse.Namespace) -> int:
     if args.num_agents <= 0:
         raise BenchmarkConfigurationError("--num-agents must be positive")
     validate_extra_main_args(args.main_args)
+    args.conditions = list(args.conditions or [args.condition])
+    if len(args.conditions) != len(set(args.conditions)):
+        raise BenchmarkConfigurationError("--conditions contains duplicates")
+    if args.prepare_only and args.only_run_ids is not None:
+        raise BenchmarkConfigurationError(
+            "--prepare-only cannot be combined with --only-run-ids"
+        )
     args.study_id = (
         args.study_id
         if args.study_id is not None
-        else f"{args.condition}_planner_baselines_{args.episodes}ep"
+        else (
+            "_vs_".join(args.conditions)
+            + f"_planner_baselines_{args.episodes}ep"
+        )
     )
     output_root = Path(args.output_root)
     if not output_root.is_absolute():
@@ -1334,13 +1377,17 @@ def run_launcher(args: argparse.Namespace) -> int:
             reference_global=args.reference_global,
             reference_local=args.reference_local,
         )
-        run_specs = build_run_specs(
-            args.datasets,
-            baselines,
-            args.seeds,
-            args.episodes,
-            condition=args.condition,
-        )
+        run_specs = [
+            run
+            for condition in args.conditions
+            for run in build_run_specs(
+                args.datasets,
+                baselines,
+                args.seeds,
+                args.episodes,
+                condition=condition,
+            )
+        ]
         master_run_specs = run_specs
 
     preflight_payload, warnings = preflight(
@@ -1348,7 +1395,7 @@ def run_launcher(args: argparse.Namespace) -> int:
         python_executable=args.python,
         pointnav_checkpoint=args.pointnav_checkpoint,
         rl_checkpoint=args.rl_checkpoint,
-        dry_run=args.dry_run,
+        dry_run=(args.dry_run or args.prepare_only),
         fire_type=args.fire_type,
         fire_intensity=args.fire_intensity,
         fire_scenes_root=args.fire_scenes_root,
@@ -1429,6 +1476,18 @@ def run_launcher(args: argparse.Namespace) -> int:
             force=args.force,
         )
         results: Dict[str, dict] = {}
+    if args.prepare_only:
+        completeness = _write_completeness(
+            study_dir,
+            master_run_specs,
+            _existing_results(study_dir, master_run_specs),
+        )
+        print(
+            "[benchmark] prepared "
+            f"{completeness['planned_runs']} runs; "
+            f"report={study_dir / 'reports' / 'completeness.json'}"
+        )
+        return 0
     for index, run in enumerate(run_specs, start=1):
         print(f"[benchmark] run {index}/{len(run_specs)}: {run.run_id}")
         run_dir = study_dir / "runs" / run.run_id
@@ -1459,10 +1518,17 @@ def run_launcher(args: argparse.Namespace) -> int:
             if args.fail_fast or result.get("status") == "interrupted":
                 break
 
+    persisted_results = _existing_results(study_dir, master_run_specs)
+    for run_id, result in results.items():
+        if (
+            persisted_results[run_id].get("status") == "not_started"
+            and result.get("status") != "not_started"
+        ):
+            persisted_results[run_id] = result
     completeness = _write_completeness(
         study_dir,
         master_run_specs,
-        results,
+        persisted_results,
     )
     print(
         "[benchmark] complete "

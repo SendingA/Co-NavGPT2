@@ -1,0 +1,17 @@
+{
+  "release_id": "fireworld-nist-hm3d-v1",
+  "backend": "fireworld_nist",
+  "heat": "Selected NRC 02/03 joint v4 four-closure thermal model; supplied source radius and radiant fraction are source inputs, not transferred fit parameters.",
+  "smoke": "Selected v3: FAA B707 cargo layer v2 + plume turnover v1 with explicit fuel optics; neither the fixed v1 model nor the experimental door-v4 candidate.",
+  "flame": "Exactly the matched native timeline; this release does not simulate new material ignition in inert HM3D scans.",
+  "scope": "Explicit out-of-calibration transfer to a source-connected, room-equivalent irregular HM3D crop. Not a NIST-authored model. No CFD solution or observations used to fit transfer parameters.",
+  "sha256": {
+    "configs/fire_world/compartment_heat_joint_v4.json": "20dcd017dfba7cf52a286d113dbdbc8a12f91d54da0fca825f572573a9ed8169",
+    "configs/fire_world/cargo_layer_faa_v2.json": "840349989caae7c6212eb934b8df096c395429e75025b32a88b329936228835e",
+    "configs/fire_world/plume_turnover_v1.json": "902b3bcbfbcb4c706fd5d5b67f2db411dda47988a15baf0f45a4fe6d1725ae5c",
+    "utils/fire_world/compartment_heat.py": "aa83381a362922dc0dab028c2c5a1499549064b4147de87eecf7e7148fd68f91",
+    "utils/fire_world/cargo_layer_smoke.py": "03423b0b34c7d5fb8923b7c1266816d19af5edaa8d5943a3931853e998c5050e",
+    "utils/fire_world/plume_exchange.py": "63a43fcc6f4f6f62e3c2728f354a55529b9c58ee80df7756fdf5a2e7dbbb17f0",
+    "utils/fire_world/propagation.py": "efd237daad6294396d060975b0bde1d3e5263549510f4ae5490b5653db30b836"
+  }
+}

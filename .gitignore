@@ -40,6 +40,7 @@ weights/
 # Local credentials, editor state and host-specific configuration.
 .env.*
 !.env.example
+!/.env.vlm.example
 .ssh/
 .vscode/
 .idea/

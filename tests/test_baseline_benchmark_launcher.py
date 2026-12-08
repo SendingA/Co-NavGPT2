@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from scripts.run_baseline_benchmarks import (
     Baseline,
@@ -180,6 +181,8 @@ class DatasetAndCommandTests(unittest.TestCase):
         self.assertEqual(value("--fire_show_window"), "0")
         self.assertEqual(value("--risk_save_every"), "0")
         self.assertEqual(value("--risk_save_traces"), "0")
+        self.assertEqual(value("--save_intermediate_results"), "0")
+        self.assertEqual(value("--save_resume_checkpoints"), "1")
 
     def test_main_args_cannot_reenable_benchmark_artifacts(self) -> None:
         for flag in (
@@ -190,6 +193,8 @@ class DatasetAndCommandTests(unittest.TestCase):
             "--fire_show_window",
             "--risk_save_every",
             "--risk_save_traces",
+            "--save_intermediate_results",
+            "--save_resume_checkpoints",
         ):
             with self.subTest(flag=flag):
                 with self.assertRaisesRegex(
@@ -231,6 +236,61 @@ class DatasetAndCommandTests(unittest.TestCase):
 
 
 class ExecutionAndResumeTests(unittest.TestCase):
+    def test_prepare_only_registers_two_condition_controlled_study(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            args = create_parser().parse_args(
+                [
+                    "--conditions",
+                    "fire-none",
+                    "fire-oracle",
+                    "--datasets",
+                    "person",
+                    "--global-planners",
+                    "nearest",
+                    "co_ut",
+                    "fill",
+                    "random",
+                    "gpt",
+                    "--local-planners",
+                    "fmm",
+                    "astar",
+                    "pointnav",
+                    "--episodes",
+                    "200",
+                    "--output-root",
+                    temporary,
+                    "--study-id",
+                    "paired",
+                    "--prepare-only",
+                ]
+            )
+            fake_preflight = {
+                "python": sys.executable,
+                "datasets": {"person": {"available_episodes": 623}},
+                "assets": {},
+                "fire_assets": {},
+            }
+            with mock.patch(
+                "scripts.run_baseline_benchmarks.preflight",
+                return_value=(fake_preflight, ["missing GPT credential"]),
+            ):
+                self.assertEqual(run_launcher(args), 0)
+
+            study_dir = Path(temporary) / "paired"
+            manifest = json.loads(
+                (study_dir / "study_manifest.json").read_text()
+            )
+            completeness = json.loads(
+                (study_dir / "reports" / "completeness.json").read_text()
+            )
+
+        self.assertEqual(manifest["conditions"], ["fire-none", "fire-oracle"])
+        self.assertIsNone(manifest["condition"])
+        self.assertEqual(len(manifest["run_ids"]), 14)
+        self.assertEqual(len(set(manifest["run_ids"])), 14)
+        self.assertEqual(completeness["planned_runs"], 14)
+        self.assertEqual(completeness["not_started_runs"], 14)
+
     def test_existing_study_subset_preserves_master_manifest(self) -> None:
         fill_fmm = RunSpec("objectnav", "fill", "fmm", 1, 200)
         fill_astar = RunSpec("objectnav", "fill", "astar", 1, 200)

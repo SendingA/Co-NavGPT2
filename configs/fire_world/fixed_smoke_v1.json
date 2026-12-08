@@ -1,0 +1,22 @@
+{
+  "model": "fixed_compartment_smoke_v1",
+  "parameters": {
+    "optical_emission_m2_per_s_per_mw": 1.2704709111155392,
+    "passive_door_exchange_m_per_s": 0.657966059329904,
+    "transport_m_per_s": 0.6355731032141226
+  },
+  "fixed": {
+    "background_decay_per_s": 0.0008,
+    "renderer_extinction_per_m": 4.0,
+    "vertical_floor_weight": 0.2,
+    "vertical_power": 3.0
+  },
+  "training_cases": [
+    "NIST/NRC Test 03"
+  ],
+  "scope": "single unobstructed fixed-ventilation room, prescribed single source schedule, smoke only; not a validated HVAC, heat, camera, or multi-room model",
+  "training_geometry": "one open-door heptane compartment; one near-ceiling light path",
+  "equation": "dKbar/dt = E*P/V - [background_decay + Udoor*Adoor*cbrt(P/1MW)/V]*Kbar; Kbar room-mean precursor in 1/m, P source in Test03-equivalent MW, E optical source m2/(s MW)",
+  "reconstruction": "delayed by Euclidean source-to-point distance/speed; fixed unit-vertical-mean stratification. Not a transient 3-D mass-conserving CFD solution.",
+  "identifiability": "Background decay is the native FireWorld constant, not fitted; vertical shape and renderer coefficient are fixed assumptions. One training beam cannot identify spatial stratification or material-dependent soot yield."
+}

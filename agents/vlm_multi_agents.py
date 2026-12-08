@@ -854,6 +854,9 @@ class VLM_Agent():
         continuous_risk_only = bool(
             risk_navigation_enabled
             and requested_planner_name in {'fmm', 'astar'}
+            and not bool(int(getattr(
+                agent_args, 'risk_hard_constraints_enabled', 0
+            )))
         )
         # Keep the full grid geometry—not just the planner class—identical for
         # fire none/oracle FMM ablations.  The old none branch used an open

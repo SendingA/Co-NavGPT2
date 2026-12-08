@@ -1,0 +1,17 @@
+{
+  "schema": "fuel_optics_v1",
+  "reference": {
+    "name": "NIST/NRC heptane (flaming spray; calibration reference)",
+    "soot_yield_kg_per_kg": 0.0149,
+    "heat_of_combustion_mj_per_kg": 45.0,
+    "source": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication1013-1.pdf#page=33"
+  },
+  "fuel": {
+    "name": "FAA standard mixed-polymer resin (flaming, independent cone characterization)",
+    "soot_yield_kg_per_kg": 0.126,
+    "heat_of_combustion_mj_per_kg": 18.5,
+    "source": "https://github.com/firemodels/fds/blob/9e7f2845250f738019c04b599be7a538f9e3947f/Manuals/FDS_Validation_Guide/Experiment_Chapter.tex#L629-L636",
+    "parameter_source": "https://github.com/firemodels/fds/blob/9e7f2845250f738019c04b599be7a538f9e3947f/Validation/FAA_Cargo_Compartments/FDS_Input_Files/FAA_B707_Test_1.fds#L42-L53"
+  },
+  "scope": "Independent effective material source inputs, not a fit to cargo light transmission. Applies only to this prescribed resin/fire. Equal mass-specific optical extinction assumed. For mass-loss inputs use target heat 18.5 MJ/kg to construct common MW schedule before comparing all arms."
+}

@@ -301,6 +301,7 @@ class AgentPlannerIntegrationTests(unittest.TestCase):
             fire_world=1,
             risk_enabled=1,
             risk_source="none",
+            risk_hard_constraints_enabled=0,
             rl_local_checkpoint=None if checkpoint is None else str(checkpoint),
             rl_local_device="cpu",
             rl_local_deterministic=1,
@@ -421,6 +422,39 @@ class AgentPlannerIntegrationTests(unittest.TestCase):
                     self.assertGreater(len(path), 1)
                     self.assertFalse(agent._risk_escape_active)
                     self.assertIsNone(agent._risk_escape_reason)
+
+    def test_fmm_and_astar_apply_hard_masks_when_constraints_enabled(self) -> None:
+        from agents.vlm_agents import VLM_Agent as SingleProcessAgent
+        from agents.vlm_multi_agents import VLM_Agent as VectorAgent
+
+        for agent_class in (SingleProcessAgent, VectorAgent):
+            for planner_name in ("fmm", "astar"):
+                with self.subTest(
+                    agent=agent_class.__module__, planner=planner_name
+                ):
+                    agent = self._agent_fixture(agent_class, planner_name)
+                    agent.risk_navigation_enabled = True
+                    agent.args.risk_hard_constraints_enabled = 1
+                    agent.risk_map = np.zeros((41, 41), dtype=np.float32)
+                    agent.hard_unsafe_mask = np.ones(
+                        (41, 41), dtype=bool
+                    )
+
+                    stg, stop, path = agent._get_stg(
+                        np.zeros((41, 41), dtype=np.uint8),
+                        [20, 10],
+                        agent.goal_map.copy(),
+                    )
+
+                    self.assertEqual(len(stg), 2)
+                    # The fully unsafe fixture has no escape corridor. The
+                    # lower planner holds position; ffm_act converts this
+                    # safety stop into a rotate/reobserve action rather than
+                    # Habitat task completion.
+                    self.assertTrue(stop)
+                    self.assertGreater(len(path), 0)
+                    self.assertTrue(agent._risk_escape_active)
+                    self.assertEqual(agent._risk_escape_reason, "trapped")
 
     def test_agent_variants_run_rl_in_blind_and_aware_modes(self) -> None:
         from agents.vlm_agents import VLM_Agent as SingleProcessAgent

@@ -1,0 +1,131 @@
+{
+  "heat_row": {
+    "case": "18",
+    "door": "open",
+    "n_probes": 59,
+    "experiment_peak_rise_C": 183.30677966101695,
+    "fds_peak_rise_C": 209.31694915254235,
+    "fireworld_peak_rise_C": 170.05877046374715
+  },
+  "smoke_rows": [
+    {
+      "case": "18",
+      "door": "open",
+      "source": "Experiment",
+      "beam": "Trans",
+      "window_start_s": 0.0,
+      "window_end_s": 1800.0,
+      "n_common_readings": 181,
+      "mean_1m_transmittance_pct": 49.31812154696132,
+      "sustained_t90_s": 100.0
+    },
+    {
+      "case": "18",
+      "door": "open",
+      "source": "FDS",
+      "beam": "Trans",
+      "window_start_s": 0.0,
+      "window_end_s": 1800.0,
+      "n_common_readings": 181,
+      "mean_1m_transmittance_pct": 31.892767820853177,
+      "sustained_t90_s": 50.0
+    },
+    {
+      "case": "18",
+      "door": "open",
+      "source": "FireWorld",
+      "beam": "Trans",
+      "window_start_s": 0.0,
+      "window_end_s": 1800.0,
+      "n_common_readings": 181,
+      "mean_1m_transmittance_pct": 31.91691182616258,
+      "sustained_t90_s": 110.0
+    }
+  ],
+  "thermal_mae_C": {
+    "FDS": 22.800696109694222,
+    "FireWorld": 23.068558274339946
+  },
+  "excluded_probes": {
+    "2-1": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-2": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-3": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-4": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-5": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-6": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-7": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-8": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-9": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "2-10": "Table D-1 vs deck location mismatch (Tree 2 y=6.85 vs 6.64 m)",
+    "4-9": "Table E-1 inoperative; 999 followed by zeros"
+  },
+  "n_thermal_times": 181,
+  "window_s": [
+    0,
+    1800
+  ],
+  "sources": {
+    "heat_fit_lock": {
+      "path": "outputs/validation/fireworld_physics_v4/heat_joint/fit_lock.json",
+      "sha256": "9e2999a8e2bba1525e6857da2ee9fdf0adb2c682a3aab20f708c28730c02da78"
+    },
+    "heat_profile": {
+      "path": "configs/fire_world/compartment_heat_joint_v4.json",
+      "sha256": "20dcd017dfba7cf52a286d113dbdbc8a12f91d54da0fca825f572573a9ed8169"
+    },
+    "heat_physics": {
+      "path": "utils/fire_world/compartment_heat.py",
+      "sha256": "aa83381a362922dc0dab028c2c5a1499549064b4147de87eecf7e7148fd68f91"
+    },
+    "heat_protocol": {
+      "path": "outputs/validation/fireworld_physics_v4/heat_joint/protocol.json",
+      "sha256": "68bab29d3faf49db44fce33b5db308c241640a363296f0e35e89cbb8c3006796"
+    },
+    "input_deck": {
+      "path": "data/raw/nrc_multicase_v1/NIST_NRC_18.fds",
+      "sha256": "3f08490789d434244ee00e962de8ad983a65d78c58142b75f56adfb6d8f8dbdf",
+      "url": "https://raw.githubusercontent.com/firemodels/fds/c444053894debec107e7078c6c90c70ffaaf030c/Validation/NIST_NRC/FDS_Input_Files/NIST_NRC_18.fds"
+    },
+    "experiment": {
+      "path": "data/raw/nrc_multicase_v1/references/NIST_NRC_Test_18_file_1.csv",
+      "sha256": "02cf4388af32bd6ad59da671cbb5ccde328d31aa8e949c1be4dedd2ecac5b320",
+      "url": "https://raw.githubusercontent.com/firemodels/exp/704e0d91f15088ae41c6a30a662a7524bf5ff4e8/NIST_NRC/NIST_NRC_Test_18_file_1.csv"
+    },
+    "fds": {
+      "path": "data/raw/nrc_multicase_v1/references/NIST_NRC_18_devc.csv",
+      "sha256": "0e0cae59bb604beb3a4e925e8d791b5c9952db928caad5cc7f725cf301746c87",
+      "url": "https://raw.githubusercontent.com/firemodels/out/882194950ce79028ece37ca425642227698654f5/NIST_NRC/NIST_NRC_18_devc.csv"
+    },
+    "smoke_v3_seal": {
+      "path": "outputs/validation/plume_exchange_v3/seal.json",
+      "sha256": "959487d7053913dabe4d75064608da58b595e6a645d55a14f1fc190fade481c8"
+    },
+    "smoke_v3_predictions": {
+      "path": "outputs/validation/plume_exchange_v3/candidate.csv",
+      "sha256": "a6a3da7f6193716a852f56ead56cc045668c9080bf82a88c2282f221e3d836e1"
+    },
+    "smoke_aligned.csv": {
+      "path": "outputs/validation/fireworld_physics_v4/smoke/aligned.csv",
+      "sha256": "f94ce7c0d4c4a95d0dbf4b78e9e6f5b3da85510e0a426e8fb8a200208bb8bc60"
+    },
+    "smoke_beam_metrics.csv": {
+      "path": "outputs/validation/fireworld_physics_v4/smoke/beam_metrics.csv",
+      "sha256": "0e046a113206325901626b2bc2d951d193574a52e92b3a9191484b9a8ba452fb"
+    }
+  },
+  "thermal_prediction": {
+    "path": "source_data/nrc18_thermal_prediction.csv",
+    "sha256": "b7a1aabf05a4be48ffe2727efc180e661d791aae1c54367466d41681fbe214d8",
+    "unit": "absolute degrees Celsius at each nominal FDS thermocouple location"
+  },
+  "exporter": "scripts/paper_nist_case18.py",
+  "report": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication1013-1.pdf",
+  "interpretation": [
+    "Retrospective eighth non-fit trial, same facility. Neither a new training point nor a member of the original seven-case assessment; no refitting.",
+    "Peak metric: maximum rise from each signal's own t=0 baseline, then mean over 59 valid coordinate-matched probes. MAEs use the full common 10 s clock; first average within each probe, then across probes.",
+    "NIST SP 1013-1 Table E-1 flags Tree 4-9; the separately flagged Door-17 sensor is not a tree sensor. All Tree 2 levels fail the Table D-1 coordinate match.",
+    "The reported raw thermocouple peaks are not a Tree 7 two-layer reduction. Figure 9-15 includes NRC18; Fig. 9-7 omits it and Table 9-3 gives no layer-height uncertainty for it. Table 9-2's -7/+6 C layer-temperature limits do not quantify this pooled peak statistic.",
+    "Table 2-2 reports smoke escaping a wall/ceiling joint at 17 min, followed by water application at 18 min 30 s. The room model does not simulate this intervention; the full common window is retained.",
+    "Smoke is one-metre optical transmittance, not plume footprint. V3 comes from its original sealed candidate forecast; the measured and FDS signals were independently reconstructed from the raw reference channels."
+  ]
+}

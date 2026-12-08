@@ -163,6 +163,11 @@ def FireNav_env(args, config, rank, dataset, send_queue, receive_queue):
         for individual_map_process in individual_map_processes:
             individual_map_process.reset()
         if fire_scene is not None:
+            from utils.fire_world.plan_selection import scene_id_from_config
+            if scene_id_from_config(config) != fire_scene.scene_id:
+                fire_scene = FireScene.from_args(args, config)
+                for suite in fire_suites:
+                    suite.bind_scene(fire_scene)
             fire_scene.clock.start()
 
         reset_agent_states = [
@@ -469,6 +474,11 @@ def main():
     dataset = make_dataset(dataset_cfg.type, config=dataset_cfg)
     if "*" in scenes:
         scenes = dataset.get_scenes_to_load(dataset_cfg)
+    from utils.fire_world.backend import backend_catalog, uses_backend_catalog
+    if int(getattr(args, "fire_world", 0)) and uses_backend_catalog(args):
+        scenes = sorted(set(scenes).intersection(backend_catalog(args)))
+        if not scenes:
+            raise FileNotFoundError("No scene with the requested backend in this episode dataset.")
 
     if len(scenes) > 0:
         assert len(scenes) >= args.num_processes, (

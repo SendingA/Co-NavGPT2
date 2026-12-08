@@ -1,0 +1,76 @@
+{
+  "model": "cargo_layer_smoke_v2",
+  "scope": "Optional short-duration single compartment with a low flaming mixed-plastic fire, passive openings only; trained on three ceiling beams of a single FAA B707 test. No validated lower layer, source plume, heat, other fuels or geometries. Use explicit free gas volume and exclude solid cells at export.",
+  "material": {
+    "name": "FAA standard mixed-polymer resin (flaming, independent cone characterization)",
+    "heat_of_combustion_mj_per_kg": 18.5,
+    "soot_yield_kg_per_kg": 0.126,
+    "mass_extinction_m2_per_kg": 7400.0,
+    "yield_heat_source": "https://github.com/firemodels/fds/blob/9e7f2845250f738019c04b599be7a538f9e3947f/Validation/FAA_Cargo_Compartments/FDS_Input_Files/FAA_B707_Test_1.fds#L42-L53",
+    "mass_extinction_source": "Blake & Suo-Anttila (2008), section 6.3; https://doi.org/10.1016/j.firesaf.2008.01.003"
+  },
+  "fixed": {
+    "plume_rise_m_per_s": 1.0,
+    "renderer_extinction_per_m": 4.0,
+    "background_decay_per_s": 0.0008,
+    "passive_door_exchange_m_per_s": 0.657966059329904
+  },
+  "parameters": {
+    "ceiling_speed_m_per_s": 0.1312220840972892,
+    "upper_volume_fraction": 0.08,
+    "exchange_time_s": 13.9895936
+  },
+  "calibration": {
+    "case": "FAA B707 Test 1 (baseline, physical experiment only)",
+    "measurements": [
+      "LT_Fwd",
+      "LT_Mid",
+      "LT_Aft"
+    ],
+    "units": "% transmission per metre",
+    "window_s": [
+      0,
+      180
+    ],
+    "raw_sha256": "a05ab332257fbca223641cc0f1f7a71e445a58947fb6a0c097534b08a9c68abc",
+    "deck_sha256": "938ce0879246542ce8576a6625cee83c566bb5e08c9d74c9b6c7f6af2a35c36b",
+    "free_volume_m3_excluding_hull": 24.749230020200002,
+    "stage1": "Regress centered observed times at sustained 90%/m on centered beam-mean horizontal source distance to get effective ceiling slowness. No intercept applied to model.",
+    "crossing_s": [
+      36.0,
+      28.0,
+      31.0
+    ],
+    "mean_horizontal_radius_m": [
+      2.232443137120301,
+      1.2281682409690269,
+      1.861105002721788
+    ],
+    "stage2": "Equal-weight per-second transmission least squares at all three beams, two common parameters, no gain or per-beam offsets",
+    "bounds_upper_fraction": [
+      0.08,
+      0.5
+    ],
+    "bounds_exchange_s": [
+      2.0,
+      120.0
+    ],
+    "initial_fraction_and_exchange_s": [
+      0.15,
+      25.0
+    ],
+    "model_step_s": 0.5,
+    "n_ray": 10,
+    "training_mae_pp_by_beam": [
+      5.2790094,
+      5.5252431,
+      5.5790349
+    ],
+    "training_predicted_crossing_s": [
+      41.0,
+      33.0,
+      38.0
+    ]
+  },
+  "limitations": "Exact mean optical-burden exchange is two-zone, not a transient CFD solver. Plume rise rate is an assumed 1 m/s; constant horizontal speed independent of instantaneous HRR; no wall attachment model. Top-layer thickness = fraction * free volume / plan area; no in-plume vertical optical correction. Native renderer clips normalized smoke and uses full endpoint weights."
+}

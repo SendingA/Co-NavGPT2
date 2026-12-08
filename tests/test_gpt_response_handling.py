@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -70,6 +71,20 @@ class GPTResponseHandlingTests(unittest.TestCase):
     def setUp(self) -> None:
         self._temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self._temporary_directory.cleanup)
+        env_file = Path(self._temporary_directory.name) / "empty-vlm.env"
+        env_file.write_text("", encoding="utf-8")
+        self._environment_patch = mock.patch.dict(
+            os.environ,
+            {
+                "CONAV_VLM_ENV_FILE": str(env_file),
+                "OPENAI_API_KEY": "offline-gpt4o-fixture-key",
+                "CONAV_VLM_MODEL": "gpt-4o",
+                "CONAV_VLM_API": "chat_completions",
+            },
+            clear=True,
+        )
+        self._environment_patch.start()
+        self.addCleanup(self._environment_patch.stop)
         self._dump_patch = mock.patch.object(
             chat_utils.args,
             "dump_location",

@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from typing import Optional, Tuple
 
 import numpy as np
+from utils.fire_world.backend import backend_catalog, uses_backend_catalog
 
 from utils.fire_world.plan_selection import (
     scene_id_from_config,
@@ -181,6 +182,7 @@ class FireScene:
 
     fw: FireWorld
     clock: FireClock
+    backend: str = "fireworld"
 
     # ------------------------------------------------------------------
     # Construction
@@ -197,24 +199,24 @@ class FireScene:
         selection defaults to a runnable medium plan for the active scene.
         """
         scene_short = scene_id_from_config(config)
-        selection = select_fire_plan(
-            scene_short,
-            plan_id=getattr(args, "fire_world_plan_id", None),
-            intensity=getattr(args, "fire_world_intensity", "medium"),
-            fire_type=getattr(args, "fire_world_fire_type", "auto"),
-            scenes_root=getattr(args, "fire_world_scenes_root", "scenes"),
-            out_root=getattr(args, "fire_world_out_root", "outputs/fire_world"),
-        )
+        if uses_backend_catalog(args):
+            folder = backend_catalog(args, scene_short)[scene_short]
+            plan_id, root = folder.name, folder.parents[1]
+        else:
+            selection = select_fire_plan(
+                scene_short,
+                plan_id=getattr(args, "fire_world_plan_id", None),
+                intensity=getattr(args, "fire_world_intensity", "medium"),
+                fire_type=getattr(args, "fire_world_fire_type", "auto"),
+                scenes_root=getattr(args, "fire_world_scenes_root", "scenes"),
+                out_root=getattr(args, "fire_world_out_root", "outputs/fire_world"),
+            )
+            plan_id, root = selection.plan_id, selection.timeline_path.parents[2]
         # Keep the configured selector stable across episodes.  The active ID
         # is separate so risk reports can record the actual auto-selected plan.
-        args.fire_world_active_plan_id = selection.plan_id
-        args.fire_world_active_scene_id = selection.scene_id
-
-        fw = FireWorld.load(
-            selection.scene_id,
-            selection.plan_id,
-            out_root=selection.timeline_path.parents[2],
-        )
+        args.fire_world_active_plan_id = plan_id
+        args.fire_world_active_scene_id = scene_short
+        fw = FireWorld.load(scene_short, plan_id, out_root=root)
         mode = str(getattr(args, "fire_clock_mode", "wallclock")).lower()
         clock = FireClock(
             mode=mode,
@@ -226,7 +228,7 @@ class FireScene:
         # Wallclock mode: lock t=0 to the moment the FireScene is built
         # (one per episode reset). Step mode: this is a no-op.
         clock.start()
-        return cls(fw=fw, clock=clock)
+        return cls(fw=fw, clock=clock, backend=getattr(args, "fire_sim_backend", "fireworld"))
 
     # ------------------------------------------------------------------
     # Pass-throughs to FireWorld so downstream code only depends on FireScene
@@ -282,7 +284,7 @@ class FireScene:
             tail = (f"clock: {self.clock.steps_per_unit} steps/unit, "
                     f"{self.clock.seconds_per_unit:.2f} s/unit")
         return (
-            f"FireScene(scene={self.fw.scene_id} "
+            f"FireScene(backend={self.backend} scene={self.fw.scene_id} "
             f"plan={self.fw.plan_id} "
             f"timeline=[{float(self.fw.times[0]):.0f}, "
             f"{float(self.fw.times[-1]):.0f}]s @ {len(self.fw.times)} frames; "
