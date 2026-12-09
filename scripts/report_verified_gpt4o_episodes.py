@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from report_full_dual_module import ROOT, METRICS, severe_by_episode, summary, write_csv
+from risk_metric_adjustments import RISK_ADJUSTMENT_NOTE
 from summarize_fire_combinations import audit_run
 from run_baseline_benchmarks import _dataset_sha256
 from gpt_episode_alignment import align_run
@@ -42,6 +43,7 @@ def gather():
         manifest=json.loads((run/'manifest.json').read_text())
         if not manifest['condition'].startswith('fire-'): continue
         full, rows, _ = audit_run(run/'manifest.json')
+        policy = {key: full[key] for key in ('risk_enabled', 'risk_source')}
         label=dict(modules={'dual_module_main':'on_oracle','no_modules_control':'off'}[full['cohort']],
                    dataset=full['dataset'],global_planner='gpt-4o',local_planner=full['local_planner'])
         historical=json.loads((run.parents[1]/'study_manifest.json').read_text())['preflight']['datasets'][full['dataset']]
@@ -50,7 +52,7 @@ def gather():
         if int(full['num_agents'])!=2: raise ValueError('unexpected denominator for SHER')
         status=json.loads((run/'status.json').read_text())
         severe_by_episode(run,status,rows)
-        for m,x in summary(rows).items():
+        for m,x in summary(rows, **policy).items():
             if m in METRICS and not math.isclose(x,full[m],abs_tol=1e-9):
                 raise ValueError('full-run baseline failed: '+m)
         result=align_run(run)
@@ -82,7 +84,7 @@ def gather():
         scores.append(dict(**label,committed_run_n=len(rows),run_target=full['episodes_requested'],
                   valid_responses_in_run_log=len(valid),valid_calls_guaranteed_in_subset=sum(s<=selected_numbers for s in links),
                   valid_calls_possibly_in_subset=sum(bool(s&selected_numbers) for s in links),
-                  **summary(chosen),eligible_scene_count=len({r['scene_id'] for r in chosen})))
+                  **summary(chosen, **policy),eligible_scene_count=len({r['scene_id'] for r in chosen})))
         files=[run/'manifest.json',run/'stdout.log',run/'status.json',calls,
                run/'navigation/metrics/episode_metrics.jsonl',run/'navigation/metrics/resume_state.json']
         inputs.append(dict(**label,dataset_sha256=historical['sha256'],classification_counts=dict(statuses),alignment=result['evidence'],
@@ -97,8 +99,11 @@ def main():
     ap.add_argument('--audit-only',action='store_true')
     opts=ap.parse_args()
     scores,rows,inputs=gather()
+    print('modules dataset local_planner committed_run_n n successes', *METRICS,
+          'ahe_step_pct_adjusted sher_10k_adjusted')
     for r in scores: print(r['modules'],r['dataset'],r['local_planner'],
-        r['committed_run_n'],r['n'],r['successes'],*(round(r[k],5) for k in METRICS))
+        r['committed_run_n'],r['n'],r['successes'],
+        *(round(r[k],5) for k in (*METRICS, 'ahe_step_pct_adjusted', 'sher_10k_adjusted')))
     if opts.audit_only: return
     dest=opts.output.resolve()
     if dest.exists(): raise FileExistsError(dest)
@@ -119,6 +124,7 @@ def main():
                   'eligibility':'At least one validated GPT-4o reply in every admissible event alignment and no possible logged GPT-to-Co-UT fallback in that episode. Rule-only or local decisions can still occur.',
                   'scope':'one seed; subsets selected by call success and observability, not unbiased full-run benchmarks. Absence of mandatory_valid does not necessarily mean no valid call. A partial run can have calls after its last committed episode.',
                   'risk_metrics':'AHE% = 100*sum(num_steps*che_per_step)/sum(num_steps); SHER@10k = 10000*sum(severe_agent_steps)/(2*sum(num_steps)).',
+                  'adjusted_risk_metrics':RISK_ADJUSTMENT_NOTE,
                   'runs':inputs}
         (directory/'audit.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
         directory.rename(dest)

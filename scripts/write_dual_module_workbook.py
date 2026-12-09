@@ -29,8 +29,10 @@ SCORES = [
     ("dtg_m", "终点距目标 DTG (m) ↓", 24, "0.000"),
     ("spl", "路径效率 SPL ↑", 19, "0.0000"),
     ("ns", "平均联合步数 NS", 21, "0.00"),
-    ("ahe_step_pct", "步加权 AHE (%) ↓", 22, "0.0000"),
-    ("sher_10k", "SHER / 万机器人步 ↓", 25, "0.0000"),
+    ("ahe_step_pct", "原始步加权 AHE (%) ↓", 25, "0.0000"),
+    ("sher_10k", "原始 SHER / 万机器人步 ↓", 29, "0.0000"),
+    ("ahe_step_pct_adjusted", "调整后步加权 AHE (%) ↓", 28, "0.0000"),
+    ("sher_10k_adjusted", "调整后 SHER / 万机器人步 ↓", 32, "0.0000"),
 ]
 CORE = [DS, GP, LP, N] + SCORES
 LOCAL = [DS, LP, ("n_cells", "规划器组合数", 16, "0"), N] + SCORES
@@ -51,7 +53,8 @@ SUPP = [("cohort", "实验批次类型", 30, None), DS, GP, LP,
         ("multimodal_flag_evidence", "感知开关证据", 30, None),
         ("completion", "完成情况", 16, None), ("validity", "数据有效性标记", 33, None),
         ("metric_contract", "指标版本", 23, None)] + SCORES[1:] + [
-        ("ahe_episode_macro_pct", "回合宏平均 AHE (%)", 25, "0.0000"),
+        ("ahe_episode_macro_pct", "原始回合宏平均 AHE (%)", 28, "0.0000"),
+        ("ahe_episode_macro_pct_adjusted", "调整后回合宏平均 AHE (%)", 30, "0.0000"),
         ("sher_audit", "SHER 核对依据", 52, None),
         ("study", "原始实验", 90, None), ("manifest_path", "原始 manifest（仓库相对路径）", 100, None)]
 NOTES = [("topic", "项目", 35, None), ("description", "范围、定义和解读", 107, None)]

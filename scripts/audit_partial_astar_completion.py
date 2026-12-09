@@ -15,8 +15,10 @@ import tempfile
 
 try:
     from .summarize_fire_combinations import EVENT, METRICS, metric_summary
+    from .risk_metric_adjustments import RISK_ADJUSTMENT_NOTE, adjusted_risk_metrics
 except ImportError:  # invoked as python scripts/audit_partial_astar_completion.py
     from summarize_fire_combinations import EVENT, METRICS, metric_summary
+    from risk_metric_adjustments import RISK_ADJUSTMENT_NOTE, adjusted_risk_metrics
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,7 +95,7 @@ def count_segment(events, records, num_agents, permit_trailing):
     return agents_total
 
 
-def severe_agents(run, status, rows, num_agents):
+def severe_agents(run, status, rows, num_agents, *, annotate_records=False):
     hi = len(rows)
     history = run / "status_history.jsonl"
     attempts = [json.loads(line) for line in history.read_text().splitlines() if line.strip()] if history.is_file() else []
@@ -107,7 +109,14 @@ def severe_agents(run, status, rows, num_agents):
         # A pre-start failure still has to have an archived log (possibly empty).
         text = path.read_text(errors="replace")
         events = [(int(m[1]), ast.literal_eval(m[2])) for m in EVENT.finditer(text)]
-        count += count_segment(events, rows[start-1:end-1], num_agents, s.get("status") != "completed")
+        segment = rows[start-1:end-1]
+        count += count_segment(events, segment, num_agents, s.get("status") != "completed")
+        if annotate_records:
+            # count_segment verified these events against committed rows and
+            # their exact step/agent IDs; ignore any trailing uncommitted event.
+            event_counts = iter(len(agents) for _, agents in events)
+            for r in segment:
+                r["audited_critical_agent_steps"] = next(event_counts) if r["diagnostic"]["early_stop"] else 0
     return count
 
 
@@ -153,10 +162,11 @@ def audit_cell(study, report, master, dataset, planner, baseline_only):
     counts = severe_agents(run, status, rows, int(flags["--num_agents"]))
     metrics = metric_summary(rows)
     metrics["sher_10k"] = counts * 10000 / (int(flags["--num_agents"]) * metrics["total_joint_steps"])
+    adjusted = adjusted_risk_metrics(metrics, risk_enabled=flags["--risk_enabled"], risk_source=flags["--risk_source"])
     return dict(dataset=dataset, global_planner=planner, local_planner="astar", original=pre,
                 episodes=len(rows), target=TARGET, status=status["status"], attempt=status["attempt"],
                 final=complete, **{k:metrics[k] for k in METRICS}, critical_agent_steps=counts,
-                ahe_episode_macro_pct=metrics["ahe_episode_macro_pct"],
+                ahe_episode_macro_pct=metrics["ahe_episode_macro_pct"], **adjusted,
                 total_joint_steps=int(metrics["total_joint_steps"]), run_id=rid,
                 checkpoint_updated_at=cp["updated_at"])
 
@@ -217,6 +227,8 @@ def updated_matrix(results, study):
                    task_metric_source="checkpointed_episode_jsonl")
         row.update({name:new[name] for name in (*METRICS,"ahe_episode_macro_pct","critical_agent_steps","total_joint_steps")})
     check(seen == expected, "incomplete matrix update")
+    for row in old:
+        row.update(adjusted_risk_metrics(row, risk_enabled=row["risk_enabled"], risk_source=row["risk_source"]))
     return old
 
 
@@ -224,6 +236,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--study", type=Path, default=STUDY)
     parser.add_argument("--report-dir", type=Path, default=None, help="report folder containing prefix/")
+    parser.add_argument("--output-dir", type=Path, help="export destination (defaults to report folder; existing files are never overwritten)")
     opts = parser.add_mutually_exclusive_group()
     opts.add_argument("--baseline-only", action="store_true", help="verify untouched August checkpoints without prefix copies")
     opts.add_argument("--export-final", "--export", action="store_true",
@@ -248,8 +261,10 @@ def main(argv=None):
             print("No final tables written: some cells remain incomplete.")
             return 3
         matrix = updated_matrix(results, args.study)  # validate all three outputs before publishing
-        check((report/"dual_module_matrix.csv").resolve() != ORIGINAL_MATRIX.resolve(),
-              "the historical matrix must not be overwritten")
+        report = args.output_dir or report
+        for name in ("final_metrics.csv", "dual_module_matrix.csv", "completion_audit.json"):
+            if (report/name).exists():
+                parser.error(f"{report/name} already exists; use a fresh --output-dir")
         report.mkdir(parents=True, exist_ok=True)
         publish(report/"final_metrics.csv", csv_payload(results))
         publish(report/"dual_module_matrix.csv", "\ufeff" + csv_payload(matrix))
@@ -264,6 +279,7 @@ def main(argv=None):
                  checks=["historical semantic prefix", "complete ordinal ranges", "unique scene/episode pairs",
                          "registered fire plan IDs", "per-metric exact sums", "severe agent events aligned by attempt"],
                  metrics="as in summarize_fire_combinations: step-weighted AHE; SHER per 10k agent steps",
+                 risk_adjustment=RISK_ADJUSTMENT_NOTE,
                  cells=results), indent=2, allow_nan=False) + "\n")
         print(report/"final_metrics.csv")
         print(report/"dual_module_matrix.csv")

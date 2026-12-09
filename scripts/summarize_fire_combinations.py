@@ -20,6 +20,11 @@ from pathlib import Path
 import re
 from zoneinfo import ZoneInfo
 
+if __package__:
+    from .risk_metric_adjustments import RISK_ADJUSTMENT_NOTE, adjusted_risk_metrics
+else:  # direct script or sibling import
+    from risk_metric_adjustments import RISK_ADJUSTMENT_NOTE, adjusted_risk_metrics
+
 ROOT = Path(__file__).resolve().parents[1]
 GLOBALS = ("nearest", "co_ut", "fill", "random", "gpt")
 LOCALS = ("fmm", "astar", "pointnav")
@@ -187,7 +192,17 @@ def audit_run(manifest_path):
                    and all(e["step"] + 1 == r["metrics"]["num_steps"] for e, r in zip(prefix, critical))
                    and all(0 < len(e["agents"]) <= row["num_agents"] for e in prefix)
                    and status.get("attempt", 1) == 1)
-        if aligned:
+        if status.get("attempt", 1) > 1 and group == "dual_module_main" and spec["local_planner"] == "astar":
+            # The eight resumed A* cells split event logs by attempt. Reuse
+            # their checked reconstruction rather than scoring only stdout.log.
+            if __package__:
+                from .audit_partial_astar_completion import severe_agents
+            else:
+                from audit_partial_astar_completion import severe_agents
+            row["critical_agent_steps"] = severe_agents(run_dir, status, records, row["num_agents"],
+                                                       annotate_records=True)
+            row["sher_audit"] = "severe_agent_and_zero_based_step_verified_across_attempt_logs"
+        elif aligned:
             by_episode = {r["episode_number"]: len(e["agents"]) for e, r in zip(prefix, critical)}
             for r in records:
                 r["audited_critical_agent_steps"] = by_episode.get(r["episode_number"], 0)
@@ -202,6 +217,7 @@ def audit_run(manifest_path):
         row["sher_10k"] = 10000 * row["critical_agent_steps"] / (row["num_agents"] * row["total_joint_steps"])
     if group in ("dual_module_main", "no_modules_control", "agent_count_ablation"):
         assert records and row["sher_10k"] is not None, (manifest_path, row["sher_audit"])
+    row.update(adjusted_risk_metrics(row, risk_enabled=row["risk_enabled"], risk_source=row["risk_source"]))
     sources = [manifest_path, checkpoint_path, records_path, status_path, aggregate_path, stdout_path, gpt_status_path]
     fingerprints = [{"path": str(p.relative_to(ROOT)), "bytes": p.stat().st_size,
                      "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in sources if p.is_file()]
@@ -248,6 +264,10 @@ def paired_control_audit(main, controls, episodes):
                 summary = metric_summary(records)
                 summary["sher_10k"] = 10000 * sum(e["audited_critical_agent_steps"] for e in records) / (source["num_agents"] * summary["total_joint_steps"])
                 result.update({f"{prefix}_{name}": summary[name] for name in METRICS})
+                result[f"{prefix}_ahe_episode_macro_pct"] = summary["ahe_episode_macro_pct"]
+                adjusted = adjusted_risk_metrics(summary, risk_enabled=source["risk_enabled"],
+                                                  risk_source=source["risk_source"])
+                result.update({f"{prefix}_{name}": value for name, value in adjusted.items()})
             result["delta_sr_pp"] = result["dual_sr_pct"] - result["control_sr_pct"]
         comparisons.append(result)
     return comparisons
@@ -271,15 +291,17 @@ def display_status(row):
 
 def display_table(rows, output, macro=False, raw_invalid=False):
     detailed = any(r.get("cohort") in ("diagnostic_40", "three_seed_validation", "legacy_archive") for r in rows)
+    ahe_key = "ahe_episode_macro_pct" if macro else "ahe_step_pct"
+    ahe_label = "AHE-macro%" if macro else "AHE%"
     header = ["Dataset", "Global", "Local", "N", "SR% ↑", "DTG(m) ↓", "SPL ↑", "NS ↓",
-              "AHE-macro% ↓" if macro else "AHE% ↓", "SHER@10k ↓", "状态", "来源"]
+              ahe_label + " 原始 ↓", "SHER@10k 原始 ↓",
+              ahe_label + " 调整 ↓", "SHER@10k 调整 ↓", "状态", "来源"]
     if detailed:
         header.insert(3, "配置")
     matrix = []
     for row in rows:
         values = []
-        for metric in METRICS:
-            metric = "ahe_episode_macro_pct" if macro and metric == "ahe_step_pct" else metric
+        for metric in (*METRICS[:4], ahe_key, "sher_10k", ahe_key + "_adjusted", "sher_10k_adjusted"):
             value = row.get(metric)
             hidden = row.get("validity") == "gpt_fallback_contaminated" and not raw_invalid
             values.append("—" if value is None or hidden else f"{value:.2f}" if metric in ("sr_pct", "ns") else f"{value:.4f}")
@@ -323,13 +345,14 @@ def report(rows, main, controls, pairs, output, timestamp):
         f"{invalid} 格 GPT 回退污染，{missing} 格未运行。非 GPT 已记录 {total_n}/4800 回合。"
     )
     notes = [
+        RISK_ADJUSTMENT_NOTE,
         "主表条件：2 agents、seed=1、multi_origin/medium 火灾、step clock；多模态 depth_use_clean=1 + use_thermal_perception=1；risk_source=oracle、risk_alpha=4、frontier tolerance=0.25、hard constraints=1、安全膨胀半径0。计划每格200回合。",
         "Oracle 使用完整火灾真值，属于特权信息上界；主表不能当作 sensed 风险方法的结果。日志中的多模态开关表示 clean geometry 和热像增强检测，不能据此宣称独立的 LiDAR/Radar 神经融合。",
         "模块关闭定义：M off 为 depth_use_clean=0 且 use_thermal_perception=0；R off 为 risk_source=none，仍保留 risk_enabled=1 的统一GT风险评估/终止机制。历史批次部分多模态开关未显式传参，按当时默认值推定，CSV中标为 historical_defaults_inferred，不能视为同版严格消融。",
         "SR=成功率；DTG=终点距目标距离(m)；SPL=成功路径效率；NS=平均联合动作数。SR/DTG/SPL/NS 均为回合均值。",
         "AHE%=100×Σ(CHE_per_step_i×steps_i)/Σsteps_i，使用严格动作步数加权。SHER@10k=10000×严重 agent-step 数/(agents×Σsteps_i)。后者由 early-stop 日志中的 agent_ids 恢复；有逐回合JSONL的批次逐条核对零基 event.step+1 与该回合 NS，无JSONL的历史批次只校验事件总数与checkpoint一致（详见sher_audit列）；不是 critical_steps 的百分比。",
         "终止契约 fireworld-risk-v4：任一机器人达到临界 GT 风险时整个回合以失败终止；此机制也用于 risk_source=none 对照。NS 较低可能来自提早失败，需要结合 SR 和风险指标理解。",
-        "主表 A* 共8格均中断(return_code=-15)，只报告已checkpoint的实际回合；不能按200回合补零。GPT+FMM 两格虽记录满200回合，但有大量 Co-UT fallback，主表隐藏其数值；原始观测数值在 all_fire_runs.csv 的无效行保留。",
+        "A* 按已 checkpoint 的实际回合计数；续跑日志按尝试次数核对，不用零值补齐。GPT+FMM 两格虽记录满200回合，但有大量 Co-UT fallback，主表隐藏其数值；原始观测数值在 all_fire_runs.csv 的无效行保留。",
         "GPT+FMM 主表污染证据：ObjectNav 有64次有效GPT响应、2045次Co-UT回退；PersonNav 有105次有效响应、2243次回退。响应日志记录 credit_balance_exhausted，重试次数不等于独立规划决策数。",
         "相同seed、episode数量不保证相同场景/任务顺序。paired_control_audit.csv 按 scene+episode_id+fire_plan_id 匹配两组已记录回合，供检查共同子集；主表是各自实际运行样本的描述性汇总，不能直接据此宣称严格配对的因果增益。",
         "历史200回合单模块/alpha1表没有逐回合JSONL，其AHE只能提供精确的回合宏平均，单独标作AHE-macro，不能与主表AHE直接混算。旧指标契约、不同agents数量、诊断小样本均单列。",
@@ -381,9 +404,12 @@ def report(rows, main, controls, pairs, output, timestamp):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/fire_combination_results_20261102")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/fire_combination_results_adjusted",
+                        help="New or empty directory; existing reports are never overwritten.")
     args = parser.parse_args()
     output = args.output_dir.resolve()
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        parser.error(f"output is not an empty directory: {output}")
     output.mkdir(parents=True, exist_ok=True)
     rows, sources, episodes = [], [], {}
     for manifest in sorted((ROOT / "outputs/benchmarks").glob("*/runs/*/manifest.json")):
@@ -402,7 +428,8 @@ def main():
     write_csv(output / "paired_control_audit.csv", pairs)
     timestamp = datetime.now(ZoneInfo("America/Detroit")).isoformat(timespec="seconds")
     summary = report(rows, main_rows, controls, pairs, output, timestamp)
-    audit = {"schema_version": 1, "audited_at": timestamp, "project_root": str(ROOT),
+    audit = {"schema_version": 2, "audited_at": timestamp, "project_root": str(ROOT),
+             "risk_adjustment": RISK_ADJUSTMENT_NOTE,
              "summary": summary, "sources": sources, "run_results": rows,
              "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     (output / "source_audit.json").write_text(json.dumps(audit, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")

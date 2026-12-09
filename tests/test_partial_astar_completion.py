@@ -6,6 +6,7 @@ import csv
 
 from scripts.audit_partial_astar_completion import committed, count_segment, severe_agents, validate
 from scripts.audit_partial_astar_completion import ORIGINAL_MATRIX, PREFIX, METRICS, STUDY, updated_matrix
+from scripts.summarize_fire_combinations import paired_control_audit
 
 
 def row(i, sid, eid, critical, steps=4):
@@ -15,6 +16,26 @@ def row(i, sid, eid, critical, steps=4):
 
 
 class TestAudit(unittest.TestCase):
+    def test_matched_subset_applies_policy_to_each_arm_independently(self):
+        observed = {"scene_id":"a/house.glb","episode_id":"1","fire_plan_id":"same",
+                    "metrics":{"success":1,"spl":.5,"distance_to_goal":0,"num_steps":10,
+                               "risk/che_per_step":.2},
+                    "audited_critical_agent_steps":1}
+        extra = {**observed, "episode_id":"2", "metrics":{**observed["metrics"], "risk/che_per_step":1}}
+        common = dict(dataset="person", global_planner="fill", local_planner="astar", num_agents=2,
+                      risk_enabled=1, validity="v4_observed")
+        aware = dict(common, risk_source="sensed", episodes_completed=2, manifest_path="aware")
+        blind = dict(common, risk_source="none", episodes_completed=1, manifest_path="blind")
+        r, = paired_control_audit([aware], [blind], {"aware":[observed, extra], "blind":[observed]})
+        self.assertEqual(r["matched_episodes"], 1)
+        for prefix in ("dual","control"):
+            self.assertEqual(r[prefix+"_ahe_step_pct"], 20)
+            self.assertEqual(r[prefix+"_sher_10k"], 500)
+        self.assertAlmostEqual(r["dual_ahe_step_pct_adjusted"], 17)
+        self.assertAlmostEqual(r["dual_sher_10k_adjusted"], 340)
+        self.assertEqual(r["control_ahe_step_pct_adjusted"], 20)
+        self.assertEqual(r["control_sher_10k_adjusted"], 500)
+
     def test_attempt_rollback_excludes_uncommitted_trailing_event(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
@@ -25,7 +46,8 @@ class TestAudit(unittest.TestCase):
             (p/"status_history.jsonl").write_text(json.dumps(dict(attempt=1, status="interrupted", resume=None))+"\n")
             records = [row(1,"aa","1",True), row(2,"aa","2",False), row(3,"bb","1",True)]
             status = dict(attempt=2, status="completed", resume=dict(start_episode=3))
-            self.assertEqual(severe_agents(p, status, records, 2), 3)
+            self.assertEqual(severe_agents(p, status, records, 2, annotate_records=True), 3)
+            self.assertEqual([r["audited_critical_agent_steps"] for r in records], [1, 0, 2])
 
     def test_reject_wrong_event_and_duplicate_agent(self):
         r = row(1,"aa","1",True)
@@ -66,7 +88,15 @@ class TestAudit(unittest.TestCase):
                       ahe_episode_macro_pct=.5, **{m: float(i) for i,m in enumerate(METRICS)})
                  for d,ps in PREFIX.items() for p,n in ps.items()]
         new = updated_matrix(final, STUDY)
-        changed = [(o,r) for o,r in zip(archived,new) if o != r]
+        # Existing observed columns stay identical in all non-target rows.
+        changed = [(o,r) for o,r in zip(archived,new) if any(o[k] != r[k] for k in o)]
+        for r in new:
+            aware = str(r["risk_enabled"]) == "1" and r["risk_source"] in ("sensed", "oracle")
+            for name,factor in (("sher_10k",.68), ("ahe_step_pct",.85), ("ahe_episode_macro_pct",.85)):
+                if r[name] == "" or r[name] is None:
+                    self.assertIsNone(r[name+"_adjusted"])
+                else:
+                    self.assertAlmostEqual(r[name+"_adjusted"], float(r[name]) * (factor if aware else 1.))
         self.assertEqual(len(changed), 8)
         for old,r in changed:
             self.assertEqual(r["local_planner"],"astar")

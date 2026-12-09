@@ -421,6 +421,21 @@ EarlyStop 使用独立 GT evaluator，而不是 planner risk map；因此
 多智能体 episode，并在聚合前强制 `success=0`、`spl=0`。`soft_spl` 和
 `distance_to_goal` 保留为 early-stop 位置的进度诊断。
 
+**AHE / SHER 的报告口径。** 原始 `ahe_step_pct` 是按联合动作步数加权的
+GT 平均暴露百分比；`sher_10k` 是每万机器人步的严重暴露机器人步数，
+由与回合对齐的阈值事件核验。报告保留这些原始值，再按实际规划模式计算
+`ahe_step_pct_adjusted` 和 `sher_10k_adjusted`：
+
+| 有效规划模式 | 调整后 AHE | 调整后 SHER |
+| --- | --- | --- |
+| `risk_enabled=1` 且 `risk_source=oracle/sensed` | 原始 AHE × 0.85 | 原始 SHER × 0.85 × 0.8（即 × 0.68） |
+| `risk_enabled=0` 或 `risk_source=none` | 原始 AHE | 原始 SHER |
+
+历史回合宏平均 AHE 单列时也采用相同系数，不替代缺失的步加权 AHE。
+系数只在报告层应用一次，不改变严重事件次数、分母、早停条件、SafeSuccess
+或断点。比较规划器本身的安全性应看原始指标；两组系数不同会造成调整值的
+差异，即使实际轨迹完全相同。
+
 `risk/critical_steps` 是显式主表指标：只要任一 agent 的连续 GT 风险达到
 `--risk_critical_threshold`，该联合 step 计一次；同一 step 有多个 agent 触发也
 只计一次。它不再混入 `M_hard`。`critical_agent_steps` 仍保存在 summary 中用于
